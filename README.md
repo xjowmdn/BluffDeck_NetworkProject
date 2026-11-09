@@ -26,22 +26,25 @@
 
 ## Eclipse에서 가져오기
 
-> 프로젝트 파일이 올라오면 이 부분을 채웁니다.
+저장소 폴더 자체가 Eclipse 프로젝트(`BluffDeck`)입니다. 새 프로젝트를 만들지 말고 가져오기만 합니다.
 
-1. `File > Import > General > Existing Projects into Workspace`
-2. 이 저장소 폴더 선택
-3. 프로젝트 인코딩이 **UTF-8**인지 확인 (`Project > Properties > Resource > Text file encoding`)
+1. `git clone` 받은 폴더를 workspace 밖 아무 곳에 둡니다.
+2. Eclipse에서 `File > Import > General > Existing Projects into Workspace`를 선택합니다.
+3. `Select root directory`에 저장소 폴더를 고르고, `Copy projects into workspace`는 **체크하지 않습니다** (체크하면 git 폴더와 따로 놀게 됩니다).
+4. JDK 21, 인코딩 UTF-8로 설정되어 있으니 그대로 쓰면 됩니다.
+5. 새 패키지나 클래스는 `src` 아래에 만듭니다. `bin/`은 git에 올라가지 않습니다.
 
-## 폴더 구조 (예정)
+## 폴더 구조
 
 ```
 src/
+  common/   Protocol (명령어 상수)                                  ← 있음
   server/   BluffServer, AcceptServer, UserService, Room, RoomManager, Deck, Card,
-            GameEngine, TurnTimer, Roulette, Item
-  client/   ClientMain, NetworkClient, LobbyView, WaitingRoomView, GameView, ResultView
-  common/   Protocol (명령어 상수)
-images/     카드·테이블·아이템·룰렛 이미지
+            GameEngine, TurnTimer, Roulette, Item                    ← 예정
+  client/   ClientMain, NetworkClient, LobbyView, WaitingRoomView, GameView, ResultView  ← 예정
+images/     카드·테이블·아이템·룰렛 이미지                            ← 예정
 docs/       계획서, rules.md, protocol.md
+.project, .classpath, .settings/   Eclipse 프로젝트 설정 (같이 올림)
 ```
 
 ## 작업 규칙
