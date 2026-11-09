@@ -1,1 +1,17 @@
+# Word 임시 파일
 ~$*
+
+# Java 컴파일 결과
+bin/
+*.class
+
+# Eclipse 작업 공간 설정 (개인 PC마다 다름)
+.metadata/
+.recommenders/
+*.launch
+tmp/
+
+# 운영체제 파일
+Thumbs.db
+desktop.ini
+.DS_Store
