@@ -1,0 +1,130 @@
+package server;
+
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.net.Socket;
+
+import common.Protocol;
+
+// 클라이언트 한 명마다 하나씩 만들어지는 스레드
+// run()의 readUTF()에서 기다리다가 메시지가 오면 명령어를 보고 처리한다.
+public class UserService extends Thread {
+
+	private BluffServer server; // 로그 출력, 접속자 목록, WriteAll을 쓰기 위해 받아 둔다
+	private Socket socket; // 이 클라이언트와 연결된 소켓
+	private DataInputStream dis;
+	private DataOutputStream dos;
+	private String userName = null; // 로그인 전에는 null, LOGIN_OK를 보내면 닉네임이 들어간다
+
+	public UserService(BluffServer server, Socket socket) throws IOException {
+		this.server = server;
+		this.socket = socket;
+		// 소켓에서 스트림을 꺼내 readUTF / writeUTF를 쓸 수 있게 감싼다
+		dis = new DataInputStream(socket.getInputStream());
+		dos = new DataOutputStream(socket.getOutputStream());
+	}
+
+	public String getUserName() {
+		return userName;
+	}
+
+	// BluffServer.addUser() 안에서 닉네임 검사를 통과했을 때만 부른다
+	public void setUserName(String userName) {
+		this.userName = userName;
+	}
+
+	// 로그에 찍을 이름 (로그인 전이면 IP:포트)
+	private String who() {
+		if (userName != null)
+			return userName;
+		return socket.getInetAddress().getHostAddress() + ":" + socket.getPort();
+	}
+
+	public void run() {
+		while (true) {
+			try {
+				String msg = dis.readUTF(); // 메시지가 올 때까지 여기서 기다린다
+				server.AppendText("[받음] " + who() + " : " + msg);
+
+				String[] args = msg.split(Protocol.SEP_REGEX); // "명령어|인자1|인자2" 를 | 기준으로 나눈다
+
+				// 로그인 전에는 LOGIN 말고 다른 요청은 받지 않는다
+				if (userName == null && !args[0].equals(Protocol.LOGIN)) {
+					WriteOne(Protocol.ERROR + Protocol.SEP + "먼저 로그인해야 합니다");
+					continue;
+				}
+
+				switch (args[0]) {
+				case Protocol.LOGIN:
+					if (login(msg) == false) { // 로그인 실패면 연결을 정리하고 스레드 종료
+						logout();
+						return;
+					}
+					break;
+				case Protocol.LOGOUT:
+					logout();
+					return; // 스레드 종료
+				default:
+					// 로비·방·게임 명령어는 다음 단계에서 여기에 case를 추가한다
+					server.AppendText("아직 처리하지 않는 명령어: " + args[0]);
+					break;
+				}
+			} catch (IOException e) {
+				// 클라이언트 창이 닫히거나 네트워크가 끊기면 readUTF에서 예외가 난다
+				server.AppendText(who() + " 연결 끊김");
+				logout();
+				return;
+			}
+		}
+	}
+
+	// LOGIN|닉네임 처리. 로그인에 실패해서 연결을 끊어야 하면 false를 돌려준다.
+	private boolean login(String msg) {
+		if (userName != null) { // 이미 로그인한 사람이 또 보낸 경우: 무시하고 연결은 유지
+			WriteOne(Protocol.ERROR + Protocol.SEP + "이미 로그인했습니다");
+			return true;
+		}
+		// 2칸으로만 나눈다. 닉네임에 | 가 들어 있어도 잘리지 않고 통째로 받아서 검사하기 위해서다.
+		String[] args = msg.split(Protocol.SEP_REGEX, 2);
+		String name = "";
+		if (args.length == 2)
+			name = args[1].trim();
+
+		// 검사와 목록 추가는 서버의 synchronized 메서드에서 한 번에 한다
+		String reason = server.addUser(this, name);
+		if (reason == null) {
+			WriteOne(Protocol.LOGIN_OK + Protocol.SEP + name);
+			return true;
+		}
+		WriteOne(Protocol.LOGIN_FAIL + Protocol.SEP + reason);
+		return false;
+	}
+
+	// 이 클라이언트 한 명에게 전송
+	// 여러 스레드(내 스레드, 다른 사람의 WriteAll 등)가 동시에 부를 수 있어서 synchronized로 한 번에 하나씩만 보낸다
+	public synchronized void WriteOne(String msg) {
+		try {
+			dos.writeUTF(msg);
+			server.AppendText("[보냄] " + who() + " : " + msg);
+		} catch (IOException e) {
+			server.AppendText(who() + " 에게 전송 실패");
+			// 여기서는 소켓만 닫는다. 그러면 이 사용자의 run()에서 readUTF가 예외를 내고 logout()을 부른다.
+			try {
+				socket.close();
+			} catch (IOException e1) {
+			}
+		}
+	}
+
+	// 접속자 목록에서 빼고 스트림과 소켓을 닫는다
+	public void logout() {
+		server.removeUser(this); // 로그인 전이라 목록에 없으면 아무 일도 하지 않는다
+		try {
+			dos.close();
+			dis.close();
+			socket.close();
+		} catch (IOException e) {
+		}
+	}
+}

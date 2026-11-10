@@ -23,7 +23,10 @@ public class AcceptServer extends Thread {
 				Socket clientSocket = serverSocket.accept(); // 접속이 올 때까지 여기서 멈춰서 기다린다
 				server.AppendText("새 접속: " + clientSocket.getInetAddress().getHostAddress()
 						+ ":" + clientSocket.getPort());
-				// 다음 단계에서 이 소켓으로 UserService 스레드를 만들어 사용자를 관리한다.
+				// 접속한 사람마다 UserService 스레드를 하나씩 만들어 메시지를 따로 받게 한다
+				// 접속자 목록(Vector)에는 LOGIN이 통과했을 때 넣는다
+				UserService user = new UserService(server, clientSocket);
+				user.start();
 			} catch (IOException e) {
 				server.AppendText("accept 에러: " + e.getMessage());
 			}

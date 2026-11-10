@@ -18,7 +18,7 @@
 
 ## 실행 방법
 
-1. 서버 실행: `server.BluffServer` 실행 → 포트 `30000` 확인 후 `Server Start` 클릭. 접속이 오면 로그창에 `새 접속: IP:포트`가 찍힙니다.
+1. 서버 실행: `server.BluffServer` 실행 → 포트 `30000` 확인 후 `Server Start` 클릭. 접속이 오면 로그창에 `새 접속: IP:포트`가, 메시지를 주고받으면 `[받음]` `[보냄]` 줄이 찍힙니다.
 2. 클라이언트 실행: `client.ClientMain` 실행 → 닉네임과 서버 IP(같은 PC면 `127.0.0.1`) 입력 후 접속
 3. 한 PC에서 테스트할 때는 클라이언트를 여러 개 실행합니다.
 
@@ -37,8 +37,9 @@
 ```
 src/
   common/   Protocol (명령어 상수)                                  ← 있음
-  server/   BluffServer(서버 화면), AcceptServer(접속 받기)              ← 있음
-            UserService, Room, RoomManager, Deck, Card,
+  server/   BluffServer(서버 화면·접속자 목록), AcceptServer(접속 받기),
+            UserService(클라이언트별 수신·LOGIN 처리)                 ← 있음
+            Room, RoomManager, Deck, Card,
             GameEngine, TurnTimer, Roulette, Item                    ← 예정
   client/   ClientMain, NetworkClient, LobbyView, WaitingRoomView, GameView, ResultView  ← 예정
 images/     카드·테이블·아이템·룰렛 이미지                            ← 예정

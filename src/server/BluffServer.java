@@ -5,6 +5,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.io.IOException;
 import java.net.ServerSocket;
+import java.util.Vector;
 
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -31,6 +32,7 @@ public class BluffServer extends JFrame {
 	private JButton btnServerStart; // 서버 시작 버튼
 
 	private ServerSocket serverSocket; // 클라이언트 접속을 기다리는 서버소켓
+	private Vector<UserService> userVec = new Vector<UserService>(); // 로그인한 접속자 목록
 
 	public static void main(String[] args) {
 		EventQueue.invokeLater(new Runnable() {
@@ -103,6 +105,40 @@ public class BluffServer extends JFrame {
 			// accept를 반복할 스레드 시작 (accept는 멈춰서 기다리므로 화면 스레드와 분리해야 한다)
 			AcceptServer acceptServer = new AcceptServer(BluffServer.this, serverSocket);
 			acceptServer.start();
+		}
+	}
+
+	// 닉네임을 검사하고, 통과하면 접속자 목록에 넣는다.
+	// 통과하면 null, 실패하면 화면에 띄울 사유를 돌려준다.
+	// synchronized: 두 사람이 같은 닉네임으로 동시에 들어와도 한 명만 통과하게 하기 위해서
+	public synchronized String addUser(UserService user, String name) {
+		if (name.length() == 0)
+			return "닉네임을 입력하세요";
+		// 이 문자들은 메시지 구분자로 쓰여서 닉네임에 들어가면 메시지가 깨진다 (protocol.md 0.2)
+		if (name.contains(Protocol.SEP) || name.contains(Protocol.LIST_SEP) || name.contains(Protocol.ITEM_SEP))
+			return "닉네임에 | , ; 는 쓸 수 없습니다";
+		for (int i = 0; i < userVec.size(); i++) {
+			if (userVec.get(i).getUserName().equals(name))
+				return "이미 사용 중인 닉네임입니다";
+		}
+		user.setUserName(name);
+		userVec.add(user);
+		AppendText(name + " 로그인. 현재 접속자 수 " + userVec.size());
+		return null;
+	}
+
+	// 접속자 목록에서 뺀다 (끊김, LOGOUT, 로그인 실패 때 UserService.logout()에서 부름)
+	public synchronized void removeUser(UserService user) {
+		if (userVec.remove(user)) // 목록에 있었을 때만 true
+			AppendText(user.getUserName() + " 퇴장. 현재 접속자 수 " + userVec.size());
+	}
+
+	// 로그인한 모든 접속자에게 전송
+	// synchronized: 보내는 도중에 다른 스레드가 목록에 넣거나 빼서 순서가 꼬이지 않게 하기 위해서
+	public synchronized void WriteAll(String msg) {
+		for (int i = 0; i < userVec.size(); i++) {
+			UserService user = userVec.get(i);
+			user.WriteOne(msg);
 		}
 	}
 
