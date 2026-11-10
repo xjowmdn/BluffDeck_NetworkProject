@@ -114,9 +114,15 @@ public class BluffServer extends JFrame {
 	public synchronized String addUser(UserService user, String name) {
 		if (name.length() == 0)
 			return "닉네임을 입력하세요";
+		// 게임 화면 자리에 이름이 들어갈 칸이 좁아서 길이를 제한한다
+		if (name.length() > Protocol.NAME_MAX)
+			return "닉네임은 " + Protocol.NAME_MAX + "자 이하로 입력하세요";
 		// 이 문자들은 메시지 구분자로 쓰여서 닉네임에 들어가면 메시지가 깨진다 (protocol.md 0.2)
 		if (name.contains(Protocol.SEP) || name.contains(Protocol.LIST_SEP) || name.contains(Protocol.ITEM_SEP))
 			return "닉네임에 | , ; 는 쓸 수 없습니다";
+		// "-"는 빈 값 표시라서 닉네임이 "-"이면 GAME_OVER|동욱|LAST|- 같은 메시지에서 구분할 수 없다
+		if (name.equals(Protocol.EMPTY))
+			return "닉네임으로 - 는 쓸 수 없습니다";
 		for (int i = 0; i < userVec.size(); i++) {
 			if (userVec.get(i).getUserName().equals(name))
 				return "이미 사용 중인 닉네임입니다";

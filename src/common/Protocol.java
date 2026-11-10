@@ -12,6 +12,8 @@ public class Protocol {
 	public static final String LIST_SEP = ","; // 인자 안에서 여러 값을 나눌 때
 	public static final String ITEM_SEP = ";"; // 목록 안의 항목을 나눌 때 (ROOM_LIST)
 	public static final String EMPTY = "-"; // 값이 없는 칸
+	public static final int NAME_MAX = 10; // 닉네임 최대 글자 수
+	public static final int ROOM_NAME_MAX = 15; // 방 이름 최대 글자 수
 
 	// ---------- 1. 접속 ----------
 	public static final String LOGIN = "LOGIN";
