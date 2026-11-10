@@ -19,7 +19,8 @@
 ## 실행 방법
 
 1. 서버 실행: `server.BluffServer` 실행 → 포트 `30000` 확인 후 `Server Start` 클릭. 접속이 오면 로그창에 `새 접속: IP:포트`가, 메시지를 주고받으면 `[받음]` `[보냄]` 줄이 찍힙니다.
-2. 클라이언트 실행: `client.ClientMain` 실행 → 닉네임과 서버 IP(같은 PC면 `127.0.0.1`) 입력 후 접속
+2. 클라이언트 실행: `client.ClientMain` 실행 → 닉네임과 서버 IP(같은 PC면 `127.0.0.1`) 입력 후 `접속` 클릭(또는 Enter). 결과는 버튼 아래 줄에 표시됩니다.
+   - 지금은 접속 성공까지만 됩니다. 로비 화면은 11주차에 연결합니다.
 3. 한 PC에서 테스트할 때는 클라이언트를 여러 개 실행합니다.
 
 ## Eclipse에서 가져오기
@@ -41,7 +42,8 @@ src/
             UserService(클라이언트별 수신·LOGIN 처리)                 ← 있음
             Room, RoomManager, Deck, Card,
             GameEngine, TurnTimer, Roulette, Item                    ← 예정
-  client/   ClientMain, NetworkClient, LobbyView, WaitingRoomView, GameView, ResultView  ← 예정
+  client/   ClientMain(접속 화면), NetworkClient(서버 연결·수신 스레드)  ← 있음
+            LobbyView, WaitingRoomView, GameView, ResultView         ← 예정
 images/     카드·테이블·아이템·룰렛 이미지                            ← 예정
 docs/       계획서, rules.md, protocol.md
 .project, .classpath, .settings/   Eclipse 프로젝트 설정 (같이 올림)

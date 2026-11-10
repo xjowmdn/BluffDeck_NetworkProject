@@ -1,0 +1,188 @@
+package client;
+
+import java.awt.EventQueue;
+import java.awt.Font;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.io.IOException;
+
+import javax.swing.JButton;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JTextField;
+import javax.swing.SwingConstants;
+import javax.swing.border.EmptyBorder;
+
+import common.Protocol;
+
+// 접속 화면 (클라이언트 시작)
+// 닉네임, 서버 IP, 포트를 입력하고 접속 버튼을 누르면 서버에 연결해서 LOGIN을 보낸다.
+// 결과(LOGIN_OK / LOGIN_FAIL)는 NetworkClient의 수신 스레드가 받아서 loginOk / loginFail을 부른다.
+public class ClientMain extends JFrame {
+
+	private static final long serialVersionUID = 1L;
+	private JPanel contentPane;
+	private JTextField txtUserName;
+	private JTextField txtIpAddress;
+	private JTextField txtPortNumber;
+	private JButton btnConnect;
+	private JLabel lblStatus; // 접속 중, 실패 사유 등을 보여 주는 줄
+
+	private NetworkClient network; // 서버 연결 (접속 버튼을 누를 때 만든다)
+
+	public static void main(String[] args) {
+		EventQueue.invokeLater(new Runnable() {
+			public void run() {
+				try {
+					ClientMain frame = new ClientMain();
+					frame.setVisible(true);
+				} catch (Exception e) {
+					e.printStackTrace();
+				}
+			}
+		});
+	}
+
+	public ClientMain() {
+		setTitle("Bluff Deck");
+		setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+		// 모든 화면을 960x540으로 고정한다 (한 화면에 4개를 띄워 시연, 계획서 4.3)
+		setBounds(100, 100, 960, 540);
+		setResizable(false);
+		contentPane = new JPanel();
+		contentPane.setBorder(new EmptyBorder(5, 5, 5, 5));
+		setContentPane(contentPane);
+		contentPane.setLayout(null);
+
+		JLabel lblTitle = new JLabel("BLUFF DECK");
+		lblTitle.setFont(new Font("Dialog", Font.BOLD, 48));
+		lblTitle.setHorizontalAlignment(SwingConstants.CENTER);
+		lblTitle.setBounds(230, 60, 500, 70);
+		contentPane.add(lblTitle);
+
+		JLabel lblSub = new JLabel("해적선 거짓말 카드 대결");
+		lblSub.setHorizontalAlignment(SwingConstants.CENTER);
+		lblSub.setBounds(230, 130, 500, 25);
+		contentPane.add(lblSub);
+
+		JLabel lblUserName = new JLabel("닉네임");
+		lblUserName.setBounds(330, 190, 90, 33);
+		contentPane.add(lblUserName);
+
+		txtUserName = new JTextField();
+		txtUserName.setHorizontalAlignment(SwingConstants.CENTER);
+		txtUserName.setBounds(420, 190, 210, 33);
+		contentPane.add(txtUserName);
+
+		JLabel lblIpAddress = new JLabel("서버 IP");
+		lblIpAddress.setBounds(330, 235, 90, 33);
+		contentPane.add(lblIpAddress);
+
+		txtIpAddress = new JTextField("127.0.0.1"); // 한 PC에서 테스트할 때의 기본값
+		txtIpAddress.setHorizontalAlignment(SwingConstants.CENTER);
+		txtIpAddress.setBounds(420, 235, 210, 33);
+		contentPane.add(txtIpAddress);
+
+		JLabel lblPortNumber = new JLabel("포트");
+		lblPortNumber.setBounds(330, 280, 90, 33);
+		contentPane.add(lblPortNumber);
+
+		txtPortNumber = new JTextField(String.valueOf(Protocol.PORT)); // 기본값 30000
+		txtPortNumber.setHorizontalAlignment(SwingConstants.CENTER);
+		txtPortNumber.setBounds(420, 280, 210, 33);
+		contentPane.add(txtPortNumber);
+
+		btnConnect = new JButton("접속");
+		btnConnect.setBounds(330, 335, 300, 40);
+		contentPane.add(btnConnect);
+
+		lblStatus = new JLabel("닉네임은 1~" + Protocol.NAME_MAX + "자, | , ; 는 쓸 수 없습니다");
+		lblStatus.setHorizontalAlignment(SwingConstants.CENTER);
+		lblStatus.setBounds(180, 390, 600, 30);
+		contentPane.add(lblStatus);
+
+		// 버튼을 누르거나 입력칸에서 Enter를 쳐도 접속하도록 같은 리스너를 붙인다
+		Myaction action = new Myaction();
+		btnConnect.addActionListener(action);
+		txtUserName.addActionListener(action);
+		txtIpAddress.addActionListener(action);
+		txtPortNumber.addActionListener(action);
+
+		// 창을 닫을 때 서버에 LOGOUT을 보내서 서버가 바로 접속자 목록에서 빼게 한다
+		addWindowListener(new WindowAdapter() {
+			@Override
+			public void windowClosing(WindowEvent e) {
+				if (network != null) {
+					network.send(Protocol.LOGOUT);
+					network.close();
+				}
+			}
+		});
+	}
+
+	// 접속 버튼 / Enter 처리
+	class Myaction implements ActionListener {
+		@Override
+		public void actionPerformed(ActionEvent e) {
+			if (btnConnect.isEnabled() == false) // 이미 접속 중이면 Enter를 또 쳐도 무시
+				return;
+
+			String userName = txtUserName.getText().trim();
+			String ip = txtIpAddress.getText().trim();
+			int port;
+			try {
+				port = Integer.parseInt(txtPortNumber.getText().trim());
+			} catch (NumberFormatException e1) {
+				showStatus("포트 번호는 숫자로 입력하세요");
+				return;
+			}
+			// 닉네임 검사는 서버가 한다 (판정은 서버가 한다는 원칙). 여기서는 그대로 보낸다.
+
+			btnConnect.setEnabled(false); // 결과가 올 때까지 다시 누르지 못하게 막는다
+			showStatus("접속 중...");
+			network = new NetworkClient(ClientMain.this);
+			try {
+				network.connect(ip, port);
+			} catch (IOException e1) {
+				// 서버가 꺼져 있거나 IP·포트가 틀렸을 때
+				showStatus("서버에 연결할 수 없습니다. IP와 포트, 서버 실행 여부를 확인하세요.");
+				btnConnect.setEnabled(true);
+				return;
+			}
+			network.send(Protocol.LOGIN + Protocol.SEP + userName);
+		}
+	}
+
+	// LOGIN_OK를 받았을 때 (NetworkClient가 Swing 스레드에서 부름)
+	public void loginOk(String userName) {
+		// TODO 11주차: 여기서 로비 화면(LobbyView)을 열고 이 창은 setVisible(false)
+		showStatus(userName + "님, 접속에 성공했습니다. (로비 화면은 다음 단계에서 연결)");
+		txtUserName.setEnabled(false);
+		txtIpAddress.setEnabled(false);
+		txtPortNumber.setEnabled(false);
+	}
+
+	// LOGIN_FAIL을 받았을 때. 연결은 NetworkClient가 이미 닫았다.
+	public void loginFail(String reason) {
+		showStatus(reason);
+		btnConnect.setEnabled(true); // 닉네임을 고쳐서 다시 접속할 수 있게 한다
+		txtUserName.requestFocus();
+	}
+
+	// 접속 후에 서버와 연결이 끊겼을 때
+	public void connectionLost() {
+		showStatus("서버와 연결이 끊겼습니다. 다시 접속하세요.");
+		btnConnect.setEnabled(true);
+		txtUserName.setEnabled(true);
+		txtIpAddress.setEnabled(true);
+		txtPortNumber.setEnabled(true);
+	}
+
+	// 상태 줄에 문장 표시 (ERROR 메시지도 여기에 띄운다)
+	public void showStatus(String msg) {
+		lblStatus.setText(msg);
+	}
+}
