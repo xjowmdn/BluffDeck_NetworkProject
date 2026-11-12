@@ -1,0 +1,157 @@
+package client;
+
+import java.awt.Font;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+
+import javax.swing.DefaultListModel;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.border.EmptyBorder;
+
+import common.Protocol;
+
+// 대기실 화면
+// 방에 들어온 사람 목록을 보여 주고, 방장은 배신자 모드를 정하고 게임을 시작한다.
+// 버튼을 켜고 끄는 것은 화면 편의일 뿐이고, 방장인지·인원이 되는지는 서버가 다시 검사한다.
+public class WaitingRoomView extends JFrame {
+
+	private static final long serialVersionUID = 1L;
+	private JPanel contentPane;
+	private DefaultListModel<String> userModel = new DefaultListModel<String>();
+	private JCheckBox chkTraitor;
+	private JButton btnStart;
+	private JButton btnLeave;
+	private JLabel lblStatus;
+
+	private NetworkClient network;
+	private LobbyView lobby; // 나가기를 누르면 돌아갈 화면
+	private String userName;
+
+	public WaitingRoomView(NetworkClient network, LobbyView lobby, String userName, String roomNo, String roomName) {
+		this.network = network;
+		this.lobby = lobby;
+		this.userName = userName;
+
+		setTitle("Bluff Deck - 대기실 (" + userName + ")");
+		setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+		setBounds(100, 100, 960, 540);
+		setResizable(false);
+		contentPane = new JPanel();
+		contentPane.setBorder(new EmptyBorder(5, 5, 5, 5));
+		setContentPane(contentPane);
+		contentPane.setLayout(null);
+
+		JLabel lblTitle = new JLabel(roomNo + "번 방 · " + roomName);
+		lblTitle.setFont(new Font("Dialog", Font.BOLD, 28));
+		lblTitle.setBounds(40, 20, 600, 40);
+		contentPane.add(lblTitle);
+
+		JLabel lblUsers = new JLabel("참가자 (최대 4명, 들어온 순서 = 턴 순서)");
+		lblUsers.setBounds(40, 70, 400, 20);
+		contentPane.add(lblUsers);
+
+		JList<String> userList = new JList<String>(userModel);
+		JScrollPane scrollPane = new JScrollPane(userList);
+		scrollPane.setBounds(40, 95, 400, 200);
+		contentPane.add(scrollPane);
+
+		chkTraitor = new JCheckBox("배신자 모드 (3명 이상일 때 적용)");
+		chkTraitor.setBounds(480, 95, 400, 30);
+		chkTraitor.setEnabled(false); // 방장인지 알기 전에는 꺼 둔다
+		contentPane.add(chkTraitor);
+
+		btnStart = new JButton("게임 시작");
+		btnStart.setBounds(480, 140, 200, 40);
+		btnStart.setEnabled(false);
+		contentPane.add(btnStart);
+
+		btnLeave = new JButton("방 나가기");
+		btnLeave.setBounds(700, 140, 200, 40);
+		contentPane.add(btnLeave);
+
+		lblStatus = new JLabel(" ");
+		lblStatus.setBounds(40, 430, 880, 30);
+		contentPane.add(lblStatus);
+
+		Myaction action = new Myaction();
+		chkTraitor.addActionListener(action);
+		btnStart.addActionListener(action);
+		btnLeave.addActionListener(action);
+
+		addWindowListener(new WindowAdapter() {
+			@Override
+			public void windowClosing(WindowEvent e) {
+				WaitingRoomView.this.network.logout();
+			}
+		});
+	}
+
+	class Myaction implements ActionListener {
+		@Override
+		public void actionPerformed(ActionEvent e) {
+			if (e.getSource() == chkTraitor) {
+				String mode = Protocol.OFF;
+				if (chkTraitor.isSelected())
+					mode = Protocol.ON;
+				network.send(Protocol.TRAITOR_MODE + Protocol.SEP + mode);
+			} else if (e.getSource() == btnStart) {
+				network.send(Protocol.GAME_START);
+			} else if (e.getSource() == btnLeave) {
+				// 서버에 알리고 로비로 돌아간다. 서버가 로비 사람들에게 새 방 목록을 보내 준다.
+				network.send(Protocol.ROOM_LEAVE);
+				network.setWaitingRoomView(null);
+				lobby.setLocation(getLocation());
+				lobby.showStatus("방에서 나왔습니다");
+				lobby.setVisible(true);
+				dispose();
+			}
+		}
+	}
+
+	// ROOM_INFO|방장|배신자모드|닉1,닉2,...
+	public void setInfo(String host, String mode, String names) {
+		String[] list = names.split(Protocol.LIST_SEP);
+		userModel.clear();
+		for (int i = 0; i < list.length; i++) {
+			String line = (i + 1) + ". " + list[i];
+			if (list[i].equals(host))
+				line += "  (방장)";
+			if (list[i].equals(userName))
+				line += "  ← 나";
+			userModel.addElement(line);
+		}
+
+		boolean isHost = host.equals(userName);
+		// setSelected는 ActionListener를 부르지 않으므로 서버로 다시 보내지 않는다
+		chkTraitor.setSelected(mode.equals(Protocol.ON));
+		chkTraitor.setEnabled(isHost);
+		btnStart.setEnabled(isHost && list.length >= 2);
+
+		if (isHost && list.length < 2)
+			showStatus("2명 이상이 모이면 게임을 시작할 수 있습니다");
+		else if (isHost)
+			showStatus("게임 시작 버튼을 누르면 게임이 시작됩니다");
+		else
+			showStatus("방장(" + host + ")이 게임을 시작할 때까지 기다려 주세요");
+	}
+
+	// GAME_STARTED|닉1,닉2,...
+	public void gameStarted(String names) {
+		// TODO 12주차: 게임 화면(GameView)을 열고 이 창은 숨긴다
+		chkTraitor.setEnabled(false);
+		btnStart.setEnabled(false);
+		showStatus("게임이 시작되었습니다. 순서: " + names.replace(Protocol.LIST_SEP, " → ") + "  (게임 화면은 12주차에 연결)");
+	}
+
+	public void showStatus(String msg) {
+		lblStatus.setText(msg);
+	}
+}

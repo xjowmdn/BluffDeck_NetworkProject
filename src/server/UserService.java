@@ -16,6 +16,9 @@ public class UserService extends Thread {
 	private DataInputStream dis;
 	private DataOutputStream dos;
 	private String userName = null; // 로그인 전에는 null, LOGIN_OK를 보내면 닉네임이 들어간다
+	// 들어가 있는 방 (로비에 있으면 null) - 임동욱 추가
+	// RoomManager가 바꾸고 다른 스레드(WriteLobby)가 읽으므로 volatile
+	private volatile Room room = null;
 
 	public UserService(BluffServer server, Socket socket) throws IOException {
 		this.server = server;
@@ -32,6 +35,15 @@ public class UserService extends Thread {
 	// BluffServer.addUser() 안에서 닉네임 검사를 통과했을 때만 부른다
 	public void setUserName(String userName) {
 		this.userName = userName;
+	}
+
+	public Room getRoom() {
+		return room;
+	}
+
+	// RoomManager에서 입장·퇴장할 때만 부른다
+	public void setRoom(Room room) {
+		this.room = room;
 	}
 
 	// 로그에 찍을 이름 (로그인 전이면 IP:포트)
@@ -65,6 +77,26 @@ public class UserService extends Thread {
 				case Protocol.LOGOUT:
 					logout();
 					return; // 스레드 종료
+
+				// ---------- 로비·방·대기실 (임동욱 추가) ----------
+				case Protocol.ROOM_LIST_REQ:
+					WriteOne(server.getRoomManager().getRoomListMessage());
+					break;
+				case Protocol.ROOM_CREATE:
+					// 방 이름에 | 가 있어도 잘리지 않게 2칸으로만 나눠서 넘긴다 (LOGIN과 같은 이유)
+					server.getRoomManager().createRoom(this, lastArg(msg));
+					break;
+				case Protocol.ROOM_JOIN:
+					server.getRoomManager().joinRoom(this, lastArg(msg));
+					break;
+				case Protocol.ROOM_LEAVE:
+					server.getRoomManager().leaveRoom(this);
+					break;
+				case Protocol.TRAITOR_MODE:
+				case Protocol.GAME_START:
+					roomCommand(args[0], lastArg(msg));
+					break;
+
 				default:
 					// 로비·방·게임 명령어는 다음 단계에서 여기에 case를 추가한다
 					server.AppendText("아직 처리하지 않는 명령어: " + args[0]);
@@ -101,6 +133,33 @@ public class UserService extends Thread {
 		return false;
 	}
 
+	// "명령어|나머지" 에서 나머지 부분 (없으면 빈 문자열) - 임동욱 추가
+	private String lastArg(String msg) {
+		String[] two = msg.split(Protocol.SEP_REGEX, 2);
+		if (two.length == 2)
+			return two[1];
+		return "";
+	}
+
+	// 대기실 명령어(TRAITOR_MODE, GAME_START) 처리 - 임동욱 추가
+	private void roomCommand(String cmd, String arg) {
+		Room myRoom = room;
+		if (myRoom == null) {
+			WriteOne(Protocol.ERROR + Protocol.SEP + "방에 들어가 있지 않습니다");
+			return;
+		}
+		String reason;
+		if (cmd.equals(Protocol.TRAITOR_MODE)) {
+			reason = myRoom.setTraitorMode(this, arg);
+		} else {
+			reason = myRoom.startGame(this);
+			if (reason == null) // 시작했으면 로비 목록의 방 상태(WAIT→PLAY)도 바뀐다
+				server.getRoomManager().sendListToLobby();
+		}
+		if (reason != null)
+			WriteOne(Protocol.ERROR + Protocol.SEP + reason);
+	}
+
 	// 이 클라이언트 한 명에게 전송
 	// 여러 스레드(내 스레드, 다른 사람의 WriteAll 등)가 동시에 부를 수 있어서 synchronized로 한 번에 하나씩만 보낸다
 	public synchronized void WriteOne(String msg) {
@@ -119,6 +178,7 @@ public class UserService extends Thread {
 
 	// 접속자 목록에서 빼고 스트림과 소켓을 닫는다
 	public void logout() {
+		server.getRoomManager().leaveRoom(this); // 방에 있었으면 먼저 나가게 한다 (임동욱 추가)
 		server.removeUser(this); // 로그인 전이라 목록에 없으면 아무 일도 하지 않는다
 		try {
 			dos.close();

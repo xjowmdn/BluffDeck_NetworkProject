@@ -19,12 +19,29 @@ public class NetworkClient {
 	private DataInputStream dis;
 	private DataOutputStream dos;
 	private ClientMain clientMain; // 접속 화면 (LOGIN 결과를 알려 줄 곳)
+	private LobbyView lobbyView = null; // 로그인 후에 생긴다
+	private WaitingRoomView waitingRoomView = null; // 방에 들어가 있을 때만 있다
 	// 내가 일부러 연결을 닫았는지 (LOGOUT, LOGIN_FAIL). 끊김 메시지를 띄울지 판단할 때 사용
 	// close()는 화면 스레드에서, 읽기는 수신 스레드에서 하므로 volatile로 바뀐 값이 바로 보이게 한다 (강의자료 07)
 	private volatile boolean closed = false;
 
 	public NetworkClient(ClientMain clientMain) {
 		this.clientMain = clientMain;
+	}
+
+	// 화면이 바뀔 때 받은 메시지를 넘겨줄 화면을 알려 준다
+	public void setLobbyView(LobbyView lobbyView) {
+		this.lobbyView = lobbyView;
+	}
+
+	public void setWaitingRoomView(WaitingRoomView waitingRoomView) {
+		this.waitingRoomView = waitingRoomView;
+	}
+
+	// 창을 닫을 때: 서버에 LOGOUT을 보내고 연결을 닫는다
+	public void logout() {
+		send(Protocol.LOGOUT);
+		close();
 	}
 
 	// 서버에 연결하고 수신 스레드를 시작한다. 연결에 실패하면 IOException이 그대로 밖으로 나간다.
@@ -93,6 +110,7 @@ public class NetworkClient {
 						close();
 						SwingUtilities.invokeLater(new Runnable() {
 							public void run() {
+								closeViews(); // 로비·대기실 창을 닫고 접속 화면으로 돌아간다
 								clientMain.connectionLost();
 							}
 						});
@@ -114,26 +132,71 @@ public class NetworkClient {
 
 	// 명령어를 보고 알맞은 화면의 메서드를 부른다 (Swing 스레드에서 실행됨)
 	private void handle(String msg) {
-		// 2칸으로만 나눈다. LOGIN_FAIL 사유 "닉네임에 | , ; 는 쓸 수 없습니다" 안에 | 가 있어서
-		// 그냥 split하면 사유가 "닉네임에 " 까지만 남는다.
-		String[] args = msg.split(Protocol.SEP_REGEX, 2);
-		String arg = "";
-		if (args.length == 2)
-			arg = args[1];
+		String[] args = msg.split(Protocol.SEP_REGEX); // 칸마다 나눈 것 (ROOM_INFO처럼 칸이 여러 개인 메시지용)
+		// 사유처럼 문장이 들어가는 마지막 칸은 2칸으로만 나눠서 쓴다.
+		// LOGIN_FAIL 사유 "닉네임에 | , ; 는 쓸 수 없습니다" 안에 | 가 있어서 그냥 split하면 사유가 잘린다.
+		String[] two = msg.split(Protocol.SEP_REGEX, 2);
+		String rest = "";
+		if (two.length == 2)
+			rest = two[1];
 
 		switch (args[0]) {
 		case Protocol.LOGIN_OK:
-			clientMain.loginOk(arg);
+			clientMain.loginOk(rest);
 			break;
 		case Protocol.LOGIN_FAIL:
-			clientMain.loginFail(arg);
+			clientMain.loginFail(rest);
 			break;
 		case Protocol.ERROR:
-			clientMain.showStatus(arg);
+			showError(rest);
+			break;
+
+		// ---------- 로비 ----------
+		case Protocol.ROOM_LIST: // ROOM_LIST|방1;방2;...
+			if (lobbyView != null)
+				lobbyView.setRoomList(rest);
+			break;
+		case Protocol.ROOM_JOIN_OK: // ROOM_JOIN_OK|방번호|방이름
+			if (lobbyView != null && args.length >= 3)
+				lobbyView.joinOk(args[1], args[2]);
+			break;
+		case Protocol.ROOM_JOIN_FAIL: // ROOM_JOIN_FAIL|사유
+			if (lobbyView != null)
+				lobbyView.showStatus(rest);
+			break;
+
+		// ---------- 대기실 ----------
+		case Protocol.ROOM_INFO: // ROOM_INFO|방장|배신자모드|닉1,닉2,...
+			if (waitingRoomView != null && args.length >= 4)
+				waitingRoomView.setInfo(args[1], args[2], args[3]);
+			break;
+		case Protocol.GAME_STARTED: // GAME_STARTED|닉1,닉2,...
+			if (waitingRoomView != null)
+				waitingRoomView.gameStarted(rest);
 			break;
 		default:
-			// 로비·게임 메시지는 다음 단계에서 case를 추가한다
+			// 게임 메시지는 12주차에 case를 추가한다
 			break;
 		}
+	}
+
+	// ERROR는 지금 보고 있는 화면의 상태 줄에 띄운다
+	private void showError(String reason) {
+		if (waitingRoomView != null)
+			waitingRoomView.showStatus(reason);
+		else if (lobbyView != null)
+			lobbyView.showStatus(reason);
+		else
+			clientMain.showStatus(reason);
+	}
+
+	// 연결이 끊겼을 때 로비·대기실 창을 닫는다
+	private void closeViews() {
+		if (waitingRoomView != null)
+			waitingRoomView.dispose();
+		if (lobbyView != null)
+			lobbyView.dispose();
+		waitingRoomView = null;
+		lobbyView = null;
 	}
 }

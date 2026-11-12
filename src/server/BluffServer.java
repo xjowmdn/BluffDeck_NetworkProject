@@ -33,6 +33,7 @@ public class BluffServer extends JFrame {
 
 	private ServerSocket serverSocket; // 클라이언트 접속을 기다리는 서버소켓
 	private Vector<UserService> userVec = new Vector<UserService>(); // 로그인한 접속자 목록
+	private RoomManager roomManager = new RoomManager(this); // 방 목록 관리 (임동욱 추가)
 
 	public static void main(String[] args) {
 		EventQueue.invokeLater(new Runnable() {
@@ -146,6 +147,19 @@ public class BluffServer extends JFrame {
 			UserService user = userVec.get(i);
 			user.WriteOne(msg);
 		}
+	}
+
+	// 방에 들어가 있지 않은(로비에 있는) 접속자에게만 전송 (S→로비, 방 목록 갱신용) - 임동욱 추가
+	public synchronized void WriteLobby(String msg) {
+		for (int i = 0; i < userVec.size(); i++) {
+			UserService user = userVec.get(i);
+			if (user.getRoom() == null)
+				user.WriteOne(msg);
+		}
+	}
+
+	public RoomManager getRoomManager() {
+		return roomManager;
 	}
 
 	// 로그창에 한 줄 출력

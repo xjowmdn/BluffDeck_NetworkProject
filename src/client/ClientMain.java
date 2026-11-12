@@ -14,6 +14,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 
 import common.Protocol;
@@ -115,10 +116,8 @@ public class ClientMain extends JFrame {
 		addWindowListener(new WindowAdapter() {
 			@Override
 			public void windowClosing(WindowEvent e) {
-				if (network != null) {
-					network.send(Protocol.LOGOUT);
-					network.close();
-				}
+				if (network != null)
+					network.logout();
 			}
 		});
 	}
@@ -150,25 +149,51 @@ public class ClientMain extends JFrame {
 			btnConnect.setEnabled(false); // 결과가 올 때까지 다시 누르지 못하게 막는다
 			showStatus("접속 중...");
 			network = new NetworkClient(ClientMain.this);
-			try {
-				network.connect(ip, port);
-			} catch (IOException e1) {
-				// 서버가 꺼져 있거나 IP·포트가 틀렸을 때
-				showStatus("서버에 연결할 수 없습니다. IP와 포트, 서버 실행 여부를 확인하세요.");
-				btnConnect.setEnabled(true);
-				return;
-			}
-			network.send(Protocol.LOGIN + Protocol.SEP + userName);
+			// 연결은 최대 3초 걸릴 수 있어서 화면 스레드에서 하면 그동안 창이 멈춘다. 별도 스레드에서 한다.
+			ConnectThread ct = new ConnectThread(network, ip, port, userName);
+			ct.start();
 		}
 	}
 
-	// LOGIN_OK를 받았을 때 (NetworkClient가 Swing 스레드에서 부름)
+	// 서버 연결을 맡는 스레드. 끝나면 결과를 invokeLater로 화면 스레드에 알린다.
+	class ConnectThread extends Thread {
+		private NetworkClient net;
+		private String ip;
+		private int port;
+		private String userName;
+
+		ConnectThread(NetworkClient net, String ip, int port, String userName) {
+			this.net = net;
+			this.ip = ip;
+			this.port = port;
+			this.userName = userName;
+		}
+
+		public void run() {
+			try {
+				net.connect(ip, port);
+			} catch (IOException e1) {
+				// 서버가 꺼져 있거나 IP·포트가 틀렸을 때. 화면은 Swing 스레드에서 바꾼다.
+				SwingUtilities.invokeLater(new Runnable() {
+					public void run() {
+						showStatus("서버에 연결할 수 없습니다. IP와 포트, 서버 실행 여부를 확인하세요.");
+						btnConnect.setEnabled(true);
+					}
+				});
+				return;
+			}
+			net.send(Protocol.LOGIN + Protocol.SEP + userName);
+		}
+	}
+
+	// LOGIN_OK를 받았을 때 (NetworkClient가 Swing 스레드에서 부름): 로비 화면을 열고 이 창은 숨긴다
 	public void loginOk(String userName) {
-		// TODO 11주차: 여기서 로비 화면(LobbyView)을 열고 이 창은 setVisible(false)
-		showStatus(userName + "님, 접속에 성공했습니다. (로비 화면은 다음 단계에서 연결)");
-		txtUserName.setEnabled(false);
-		txtIpAddress.setEnabled(false);
-		txtPortNumber.setEnabled(false);
+		LobbyView lobby = new LobbyView(network, userName);
+		lobby.setLocation(getLocation()); // 같은 자리에 뜨게 한다
+		network.setLobbyView(lobby);
+		lobby.setVisible(true);
+		setVisible(false);
+		network.send(Protocol.ROOM_LIST_REQ); // 로비에 들어가면 방 목록부터 받는다 (protocol.md 1장)
 	}
 
 	// LOGIN_FAIL을 받았을 때. 연결은 NetworkClient가 이미 닫았다.
@@ -180,6 +205,7 @@ public class ClientMain extends JFrame {
 
 	// 접속 후에 서버와 연결이 끊겼을 때
 	public void connectionLost() {
+		setVisible(true); // 로비·대기실에 있었으면 이 창이 숨겨져 있으므로 다시 보여 준다
 		showStatus("서버와 연결이 끊겼습니다. 다시 접속하세요.");
 		btnConnect.setEnabled(true);
 		txtUserName.setEnabled(true);

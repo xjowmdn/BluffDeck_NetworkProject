@@ -20,7 +20,7 @@
 
 1. 서버 실행: `server.BluffServer` 실행 → 포트 `30000` 확인 후 `Server Start` 클릭. 접속이 오면 로그창에 `새 접속: IP:포트`가, 메시지를 주고받으면 `[받음]` `[보냄]` 줄이 찍힙니다.
 2. 클라이언트 실행: `client.ClientMain` 실행 → 닉네임과 서버 IP(같은 PC면 `127.0.0.1`) 입력 후 `접속` 클릭(또는 Enter). 결과는 버튼 아래 줄에 표시됩니다.
-   - 지금은 접속 성공까지만 됩니다. 로비 화면은 11주차에 연결합니다.
+   - 접속하면 로비 → 방 만들기·입장 → 대기실까지 됩니다. 방장이 게임 시작을 누르면 시작 알림까지 나오고, 게임 화면은 12주차에 연결합니다.
 3. 한 PC에서 테스트할 때는 클라이언트를 여러 개 실행합니다.
 
 ## Eclipse에서 가져오기
@@ -39,15 +39,31 @@
 src/
   common/   Protocol (명령어 상수)                                  ← 있음
   server/   BluffServer(서버 화면·접속자 목록), AcceptServer(접속 받기),
-            UserService(클라이언트별 수신·LOGIN 처리)                 ← 있음
-            Room, RoomManager, Deck, Card,
-            GameEngine, TurnTimer, Roulette, Item                    ← 예정
-  client/   ClientMain(접속 화면), NetworkClient(서버 연결·수신 스레드)  ← 있음
-            LobbyView, WaitingRoomView, GameView, ResultView         ← 예정
+            UserService(클라이언트별 수신·명령어 분기)                ← 있음
+            RoomManager(방 목록·만들기·입장·나가기), Room(방 하나)     ← 있음
+            Deck, Card, GameEngine, TurnTimer, Roulette, Item        ← 예정
+  client/   ClientMain(접속 화면), NetworkClient(서버 연결·수신 스레드),
+            LobbyView(로비), WaitingRoomView(대기실)                  ← 있음
+            GameView, ResultView                                     ← 예정
 images/     카드·테이블·아이템·룰렛 이미지                            ← 예정
 docs/       계획서, rules.md, protocol.md
 .project, .classpath, .settings/   Eclipse 프로젝트 설정 (같이 올림)
 ```
+
+## Room ↔ GameEngine 연결 (초안) `[확정 필요]`
+
+12주차에 방(A)과 게임 진행(B)을 합칠 때 서로 부를 메서드입니다. 팀원(송민근)과 맞춘 뒤 `[확정 필요]`를 지웁니다.
+
+| 누가 가진 메서드 | 메서드 | 하는 일 | 부르는 곳 |
+|---|---|---|---|
+| Room (A, 있음) | `Vector<UserService> getUsers()` | 방 사람 목록 복사본 (입장 순서 = 턴 순서) | GameEngine |
+| Room (A, 있음) | `void WriteAll(String msg)` | 방 전체 전송 | GameEngine |
+| Room (A, 있음) | `boolean isTraitorMode()` | 배신자 모드 여부 | GameEngine |
+| UserService (있음) | `void WriteOne(String msg)` | 본인에게만 전송 (손패, 역할 등) | GameEngine |
+| Room (A, 추가 예정) | `void endGame()` | 게임 끝 → 대기 상태로, `ROOM_INFO`·`ROOM_LIST` 다시 전송 | GameEngine (`GAME_OVER` 보낸 뒤) |
+| GameEngine (B) | `GameEngine(Room room)` + `void start()` | 게임 시작 (카드 분배는 A의 Deck 사용) | `Room.startGame()` |
+| GameEngine (B) | `void handle(UserService user, String[] args)` | `PLAY`, `DOUBT`, `USE_ITEM`, `ACCUSE` 처리 | `UserService.run()` switch |
+| GameEngine (B) | `void playerLeft(UserService user)` | 게임 중 나감·끊김 처리 (F12) | `Room.removeUser()` |
 
 ## 작업 규칙
 
