@@ -99,7 +99,7 @@ public class ClientMain extends JFrame {
 		btnConnect.setBounds(330, 335, 300, 40);
 		contentPane.add(btnConnect);
 
-		lblStatus = new JLabel("닉네임은 1~" + Protocol.NAME_MAX + "자, | , ; 는 쓸 수 없습니다");
+		lblStatus = new JLabel("닉네임은 1~" + Protocol.NAME_MAX + "자, | , ; 와 - 한 글자는 쓸 수 없습니다");
 		lblStatus.setHorizontalAlignment(SwingConstants.CENTER);
 		lblStatus.setBounds(180, 390, 600, 30);
 		contentPane.add(lblStatus);
@@ -137,6 +137,12 @@ public class ClientMain extends JFrame {
 				port = Integer.parseInt(txtPortNumber.getText().trim());
 			} catch (NumberFormatException e1) {
 				showStatus("포트 번호는 숫자로 입력하세요");
+				return;
+			}
+			// 포트 번호는 1~65535만 가능하다. 범위 밖이면 InetSocketAddress가 IllegalArgumentException을 내는데,
+			// 이건 IOException이 아니라서 아래 catch에 걸리지 않고 버튼이 꺼진 채로 남는다.
+			if (port < 1 || port > 65535) {
+				showStatus("포트 번호는 1~65535 사이로 입력하세요");
 				return;
 			}
 			// 닉네임 검사는 서버가 한다 (판정은 서버가 한다는 원칙). 여기서는 그대로 보낸다.

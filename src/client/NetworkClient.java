@@ -19,7 +19,9 @@ public class NetworkClient {
 	private DataInputStream dis;
 	private DataOutputStream dos;
 	private ClientMain clientMain; // 접속 화면 (LOGIN 결과를 알려 줄 곳)
-	private boolean closed = false; // 내가 직접 연결을 닫았는지 (끊김 메시지를 띄울지 판단할 때 사용)
+	// 내가 일부러 연결을 닫았는지 (LOGOUT, LOGIN_FAIL). 끊김 메시지를 띄울지 판단할 때 사용
+	// close()는 화면 스레드에서, 읽기는 수신 스레드에서 하므로 volatile로 바뀐 값이 바로 보이게 한다 (강의자료 07)
+	private volatile boolean closed = false;
 
 	public NetworkClient(ClientMain clientMain) {
 		this.clientMain = clientMain;
@@ -41,10 +43,17 @@ public class NetworkClient {
 	// 서버로 메시지 한 개 전송
 	// 화면 스레드와 나중에 생길 다른 스레드가 동시에 보낼 수 있어서 synchronized로 한 번에 하나씩만 보낸다
 	public synchronized void send(String msg) {
+		if (dos == null) // 연결에 실패해서 스트림이 없으면 보낼 수 없다 (실패 후 창을 닫을 때 등)
+			return;
 		try {
 			dos.writeUTF(msg);
 		} catch (IOException e) {
-			close(); // 보내기에 실패하면 연결이 끊긴 것이므로 정리한다
+			// 보내기 실패는 "내가 일부러 닫은 것"이 아니므로 close()를 쓰지 않고 소켓만 닫는다.
+			// 그러면 수신 스레드의 readUTF가 예외를 내고, closed가 false라서 끊김이 화면에 표시된다.
+			try {
+				socket.close();
+			} catch (IOException e1) {
+			}
 		}
 	}
 
@@ -72,7 +81,8 @@ public class NetworkClient {
 
 					// LOGIN_FAIL을 받으면 서버가 곧 소켓을 닫는다.
 					// 그 전에 내가 먼저 closed로 표시해 두어야 아래 catch에서 "연결 끊김"을 잘못 띄우지 않는다.
-					if (msg.startsWith(Protocol.LOGIN_FAIL + Protocol.SEP)) {
+					String[] args = msg.split(Protocol.SEP_REGEX, 2);
+					if (args[0].equals(Protocol.LOGIN_FAIL)) {
 						close();
 						handleLater(msg);
 						break; // 수신 스레드 종료
