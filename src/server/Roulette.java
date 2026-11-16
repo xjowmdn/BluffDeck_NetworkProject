@@ -13,7 +13,7 @@ public class Roulette {
 
 	private Random random = new Random();
 	private int bulletPos; // 실탄 위치 (0~5). 서버만 가지는 값
-	private int pullCount; // 지금까지 무사히 당긴 횟수
+	private int pullCount; // 지금까지 당긴 횟수 (탈락한 당김도 포함)
 
 	public Roulette() {
 		reload(); // 처음 만들 때도 실탄 위치를 정하고 횟수를 0으로 두는 것은 같다
@@ -21,10 +21,11 @@ public class Roulette {
 
 	// 방아쇠를 한 번 당긴다. 결과는 Protocol.ALIVE("SAFE") 또는 Protocol.DEAD
 	public String pull() {
-		if (pullCount == bulletPos) {
-			return Protocol.DEAD; // 이번 칸에 실탄이 있음
+		boolean hit = (pullCount == bulletPos); // 이번 칸에 실탄이 있는지 먼저 확인
+		pullCount++; // 결과와 상관없이 이번 당김을 횟수에 포함
+		if (hit) {
+			return Protocol.DEAD;
 		}
-		pullCount++; // 빈 칸이었으니 다음 칸으로 넘어감
 		return Protocol.ALIVE;
 	}
 
@@ -34,7 +35,7 @@ public class Roulette {
 		pullCount = 0;
 	}
 
-	// 당긴 횟수. ROULETTE 메시지에 넣어 클라이언트에 보내는 값
+	// 이번을 포함한 총 당긴 횟수. ROULETTE 메시지에 넣어 클라이언트에 보내는 값
 	public int getPullCount() {
 		return pullCount;
 	}
