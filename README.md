@@ -41,8 +41,9 @@ src/
   server/   BluffServer(서버 화면·접속자 목록), AcceptServer(접속 받기),
             UserService(클라이언트별 수신·명령어 분기)                ← 있음
             RoomManager(방 목록·만들기·입장·나가기), Room(방 하나)     ← 있음
-            Roulette(플레이어 한 명의 6칸 실린더)                      ← 있음
-            Deck, Card, GameEngine, TurnTimer, Item                  ← 예정
+            Roulette(플레이어 한 명의 6칸 실린더),
+            TurnTimer(턴 하나의 20초를 세는 스레드, 전송 연결 전)       ← 있음
+            Deck, Card, GameEngine, Item                             ← 예정
   client/   ClientMain(접속 화면), NetworkClient(서버 연결·수신 스레드),
             LobbyView(로비), WaitingRoomView(대기실)                  ← 있음
             GameView, ResultView                                     ← 예정
