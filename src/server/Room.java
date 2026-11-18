@@ -17,7 +17,7 @@ public class Room {
 	private boolean traitorMode = false;
 	private boolean playing = false; // 게임 중이면 true (새로 들어올 수 없음)
 	private RoomManager roomManager; // 게임이 끝났을 때 로비 목록을 갱신하기 위해 받아 둔다
-	// [GameEngine 연결] private GameEngine game = null;
+	private GameEngine game = null;
 
 	public Room(int roomNo, String roomName, RoomManager roomManager) {
 		this.roomNo = roomNo;
@@ -66,7 +66,7 @@ public class Room {
 	// RoomManager에서만 부른다. 나간 사람이 방장이었으면 다음 사람이 자동으로 방장이 된다(0번).
 	synchronized void removeUser(UserService user) {
 		users.remove(user);
-		// [GameEngine 연결] if (playing) { game.playerLeft(user); finishIfOver(); }
+		if (playing) { game.playerLeft(user); finishIfOver(); }
 	}
 
 	// 방 안의 모든 사람에게 전송
@@ -131,8 +131,8 @@ public class Room {
 			names += users.get(i).getUserName();
 		}
 		WriteAll(Protocol.GAME_STARTED + Protocol.SEP + names);
-		// [GameEngine 연결] game = new GameEngine(this);
-		// [GameEngine 연결] game.start();
+		game = new GameEngine(this);
+		game.start();
 		return null;
 	}
 
@@ -153,7 +153,7 @@ public class Room {
 			user.WriteOne(Protocol.ERROR + Protocol.SEP + "게임 중이 아닙니다");
 			return false;
 		}
-		// [GameEngine 연결] game.handle(user, args);
+		game.handle(user, args);
 		return finishIfOver();
 	}
 
@@ -166,7 +166,7 @@ public class Room {
 	private synchronized boolean timerTickLocked(int turnNo, int remain) {
 		if (playing == false) // 게임이 이미 끝난 뒤에 늦게 온 타이머는 무시
 			return false;
-		// [GameEngine 연결] game.onTimer(turnNo, remain);
+		game.onTimer(turnNo, remain);
 		return finishIfOver();
 	}
 
@@ -180,7 +180,7 @@ public class Room {
 	private synchronized boolean timerTimeoutLocked(int turnNo) {
 		if (playing == false)
 			return false;
-		// [GameEngine 연결] game.onTimeout(turnNo);
+		game.onTimeout(turnNo);
 		return finishIfOver();
 	}
 
@@ -193,20 +193,20 @@ public class Room {
 	private synchronized boolean roundWaitDoneLocked() {
 		if (playing == false) // 기다리는 동안 게임이 끝났으면 무시
 			return false;
-		// [GameEngine 연결] game.nextRound();
+		game.nextRound();
 		return finishIfOver();
 	}
 
 	// GameEngine 호출이 끝날 때마다 확인한다. 게임이 끝났으면 대기 상태로 돌리고 true를 돌려준다.
 	private boolean finishIfOver() {
-		// [GameEngine 연결] if (playing && game.isOver()) { endGame(); return true; }
+		if (playing && game.isOver()) { endGame(); return true; }
 		return false;
 	}
 
 	// 게임 종료 처리: 대기 상태로 돌아가고 대기실 정보를 다시 보낸다
 	private void endGame() {
 		playing = false;
-		// [GameEngine 연결] game = null;
+		game = null;
 		WriteAll(getInfoMessage());
 	}
 }

@@ -20,7 +20,7 @@
 
 1. 서버 실행: `server.BluffServer` 실행 → 포트 `30000` 확인 후 `Server Start` 클릭. 접속이 오면 로그창에 `새 접속: IP:포트`가, 메시지를 주고받으면 `[받음]` `[보냄]` 줄이 찍힙니다.
 2. 클라이언트 실행: `client.ClientMain` 실행 → 닉네임과 서버 IP(같은 PC면 `127.0.0.1`) 입력 후 `접속` 클릭(또는 Enter). 결과는 버튼 아래 줄에 표시됩니다.
-   - 접속하면 로비 → 방 만들기·입장 → 대기실까지 됩니다. 방장이 게임 시작을 누르면 시작 알림까지 나오고, 게임 화면은 12주차에 연결합니다.
+   - 접속하면 로비 → 방 만들기·입장 → 대기실까지 됩니다. 방장이 게임 시작을 누르면 서버에서 게임이 진행됩니다(라운드·턴·타이머·룰렛). 게임 화면(GameView)은 아직 없어서 진행 메시지는 서버 로그창에서 확인합니다.
 3. 한 PC에서 테스트할 때는 클라이언트를 여러 개 실행합니다.
 
 ## Eclipse에서 가져오기
@@ -42,10 +42,11 @@ src/
             UserService(클라이언트별 수신·명령어 분기)                ← 있음
             RoomManager(방 목록·만들기·입장·나가기), Room(방 하나)     ← 있음
             Roulette(플레이어 한 명의 6칸 실린더),
-            TurnTimer(턴 하나의 20초를 세는 스레드, 전송 연결 전)       ← 있음
+            TurnTimer(턴 하나의 20초를 세는 스레드)                    ← 있음
             Deck(카드 20장), CardTable(분배·내기 검사·판정, 소켓 없음),
             CardTableTest(CardTable 단독 테스트)                     ← 있음
-            GameEngine, Item                                         ← 예정
+            GameEngine(턴·라운드 진행, 룰렛·탈락, 연결 끊김)          ← 있음
+            Item                                                     ← 예정
   client/   ClientMain(접속 화면), NetworkClient(서버 연결·수신 스레드),
             LobbyView(로비), WaitingRoomView(대기실)                  ← 있음
             GameView, ResultView                                     ← 예정
@@ -68,15 +69,19 @@ docs/       계획서, rules.md, protocol.md
 | Room (있음) | `void timerTick(int turnNo, int remain)` | 1초마다 잠금 안에서 `game.onTimer()` 호출 | `TurnTimer.tick()` |
 | Room (있음) | `void timerTimeout(int turnNo)` | 시간 초과 때 잠금 안에서 `game.onTimeout()` 호출 | `TurnTimer.timeout()` |
 | Room (있음) | `void roundWaitDone()` | `ROUND_END` 후 대기가 끝나면 잠금 안에서 `game.nextRound()` 호출 | 잠금 밖 대기 스레드 |
-| GameEngine (B) | `GameEngine(Room room)` + `void start()` | 게임 시작 | `Room.startGame()` |
-| GameEngine (B) | `void handle(UserService user, String[] args)` | 턴 확인 후 게임 명령 처리 | `Room.gameAction()` |
-| GameEngine (B) | `void onTimer(int turnNo, int remain)` | 현재 턴 번호일 때만 `TIMER` 전송 | `Room.timerTick()` |
-| GameEngine (B) | `void onTimeout(int turnNo)` | 현재 턴 번호일 때만 시간 초과 처리 | `Room.timerTimeout()` |
-| GameEngine (B) | `void nextRound()` | 다음 라운드 시작 | `Room.roundWaitDone()` |
-| GameEngine (B) | `void playerLeft(UserService user)` | 게임 중 나감·끊김 처리 | `Room.removeUser()` |
-| GameEngine (B) | `boolean isOver()` | 게임이 끝났는지 알려 줌. 엔진은 `GAME_OVER`만 보내고, 대기 상태 복귀와 로비 목록 갱신은 Room이 함 | Room (GameEngine 호출이 끝날 때마다) |
+| GameEngine (B, 있음) | `GameEngine(Room room)` + `void start()` | 게임 시작 | `Room.startGame()` |
+| GameEngine (B, 있음) | `void handle(UserService user, String[] args)` | 턴 확인 후 게임 명령 처리 | `Room.gameAction()` |
+| GameEngine (B, 있음) | `void onTimer(int turnNo, int remain)` | 현재 턴 번호일 때만 `TIMER` 전송 | `Room.timerTick()` |
+| GameEngine (B, 있음) | `void onTimeout(int turnNo)` | 현재 턴 번호일 때만 시간 초과 처리 | `Room.timerTimeout()` |
+| GameEngine (B, 있음) | `void nextRound()` | 다음 라운드 시작 | `Room.roundWaitDone()` |
+| GameEngine (B, 있음) | `void playerLeft(UserService user)` | 게임 중 나감·끊김 처리 | `Room.removeUser()` |
+| GameEngine (B, 있음) | `boolean isOver()` | 게임이 끝났는지 알려 줌. 엔진은 `GAME_OVER`만 보내고, 대기 상태 복귀와 로비 목록 갱신은 Room이 함 | Room (GameEngine 호출이 끝날 때마다) |
 
-`GameEngine.java`를 추가할 때 `Room.java`에서 `// [GameEngine 연결] ` 표시만 지우면 연결됩니다.
+`GameEngine.java`를 추가하면서 `Room.java`의 `// [GameEngine 연결] ` 표시를 지워 연결했습니다.
+
+- `TurnTimer`는 `new TurnTimer(room, 턴번호)`로 만들고, 1초마다 `room.timerTick()`, 0초가 되면 `room.timerTimeout()`을 부릅니다.
+- `ROUND_END` 뒤에는 `GameEngine` 안의 `RoundWait` 스레드가 잠금 밖에서 3초(`GameEngine.ROUND_WAIT_SECONDS`) 기다린 뒤 `room.roundWaitDone()`을 부릅니다.
+- 탈락한 사람은 `GameEngine`의 플레이어 목록(턴 순서)에서 빠지고, 방에는 남아 관전합니다.
 
 ### GameEngine에서 CardTable 쓰는 방법
 

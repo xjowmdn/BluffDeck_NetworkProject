@@ -1,0 +1,346 @@
+package server;
+
+import java.util.Vector;
+
+import common.Protocol;
+
+// 한 방의 게임 진행 (턴·라운드, 타이머, 러시안룰렛·탈락, 연결 끊김) (F06, F07, F08, F12)
+// 카드 분배·내기 검사·판정은 CardTable이 하고, 이 클래스는 그 결과를 보고 다음 진행을 정해서 전송한다.
+// 모든 메서드는 Room의 synchronized 메서드 안에서만 불린다. 그래서 이 클래스에는 synchronized를 붙이지 않는다.
+// Room 잠금 안에서 실행되므로 Thread.sleep을 쓰면 안 된다 (기다리는 일은 RoundWait 스레드가 잠금 밖에서 한다).
+public class GameEngine {
+
+	public static final int ROUND_WAIT_SECONDS = 3; // 라운드가 끝나고 다음 라운드까지 기다리는 시간 (rules.md 2.6)
+
+	// 게임 진행 상태
+	private static final int STATE_READY = 0; // start() 전
+	private static final int STATE_TURN = 1; // 누군가의 턴을 기다리는 중
+	private static final int STATE_ROUND_WAIT = 2; // ROUND_END를 보내고 다음 라운드를 기다리는 중
+	private static final int STATE_OVER = 3; // 게임 끝
+
+	// 플레이어 한 명 (살아 있는 사람만 players에 들어 있다)
+	class Player {
+		UserService user; // 본인에게만 보낼 때(손패) 쓴다
+		String name;
+		Roulette roulette = new Roulette(); // 게임 시작 때 한 번 만들고 라운드가 바뀌어도 그대로 쓴다 (rules.md 3장)
+
+		Player(UserService user) {
+			this.user = user;
+			this.name = user.getUserName();
+		}
+	}
+
+	private Room room;
+	private CardTable table = new CardTable();
+	private Vector<Player> players = new Vector<Player>(); // 살아 있는 사람, 턴 순서 = 입장 순서
+	private int state = STATE_READY;
+	private int roundNo = 0;
+	private int turnNo = 0; // 매 턴 1씩 증가. 요청의 턴 번호와 비교한다
+	private int turnIdx = 0; // 지금 턴인 사람의 players 안 위치
+	private int startIdx = 0; // 판정 뒤 턴, 다음 라운드 첫 턴을 잡을 사람의 위치
+	private boolean forceCheck = false; // 지금 턴이 강제 검사인지 (rules.md 2.5)
+	private boolean pulledThisRound = false; // 이번 라운드에 누군가 룰렛을 당겼는지
+	private TurnTimer timer = null;
+
+	public GameEngine(Room room) {
+		this.room = room;
+	}
+
+	// 게임 시작: 방 사람 전원을 입장 순서대로 플레이어로 만들고 1라운드를 시작한다
+	public void start() {
+		Vector<UserService> users = room.getUsers();
+		for (int i = 0; i < users.size(); i++) {
+			players.add(new Player(users.get(i)));
+		}
+		startIdx = 0; // 1라운드는 입장 순서 첫 번째 사람부터 (rules.md 2.1)
+		startRound();
+	}
+
+	public boolean isOver() {
+		return state == STATE_OVER;
+	}
+
+	// ---------- Room에서 부르는 메서드 ----------
+
+	// PLAY, DOUBT, USE_ITEM 처리. args[1]은 턴 번호
+	public void handle(UserService user, String[] args) {
+		if (args[0].equals(Protocol.USE_ITEM)) { // 아이템은 13주차에 연결
+			user.WriteOne(Protocol.ERROR + Protocol.SEP + "아이템은 아직 지원하지 않습니다");
+			return;
+		}
+		if (args.length < 2)
+			return;
+		int no;
+		try {
+			no = Integer.parseInt(args[1]);
+		} catch (NumberFormatException e) {
+			return;
+		}
+		// 턴 번호가 다르면 시간 초과 뒤 늦게 온 요청이므로 응답 없이 무시 (rules.md 2.7)
+		if (state != STATE_TURN || no != turnNo)
+			return;
+
+		Player p = players.get(turnIdx);
+		if (p.user != user) {
+			user.WriteOne(Protocol.ERROR + Protocol.SEP + "지금은 내 차례가 아닙니다");
+			return;
+		}
+
+		switch (args[0]) {
+		case Protocol.PLAY:
+			String cards = "";
+			if (args.length >= 3)
+				cards = args[2];
+			String reason = table.play(p.name, cards);
+			if (reason != null) {
+				user.WriteOne(Protocol.ERROR + Protocol.SEP + reason);
+				return;
+			}
+			afterPlay(p);
+			break;
+		case Protocol.DOUBT:
+			doubt(p);
+			break;
+		}
+	}
+
+	// TurnTimer가 1초마다 부른다. 지금 턴의 타이머일 때만 남은 시간을 보낸다
+	public void onTimer(int no, int remain) {
+		if (state != STATE_TURN || no != turnNo)
+			return;
+		room.WriteAll(Protocol.TIMER + Protocol.SEP + remain);
+	}
+
+	// TurnTimer가 0초가 되면 부른다. 손패 첫 번째 카드 1장을 대신 낸다 (rules.md 2.7)
+	public void onTimeout(int no) {
+		if (state != STATE_TURN || no != turnNo)
+			return;
+		Player p = players.get(turnIdx);
+		room.WriteAll(Protocol.TIMEOUT + Protocol.SEP + p.name);
+		table.autoPlay(p.name);
+		afterPlay(p);
+	}
+
+	// ROUND_END 후 3초 대기가 끝나면 부른다
+	public void nextRound() {
+		if (state != STATE_ROUND_WAIT) // 대기 중이 아니면(이미 끝난 게임의 늦은 호출 등) 무시
+			return;
+		startRound();
+	}
+
+	// 게임 중에 나가거나 연결이 끊긴 사람 (Room의 목록에서는 이미 빠진 뒤에 불린다)
+	public void playerLeft(UserService user) {
+		if (state == STATE_OVER)
+			return;
+		Player p = findPlayer(user);
+		if (p == null) // 이미 탈락해서 관전 중이던 사람이면 게임에는 영향이 없다
+			return;
+		boolean wasTurn = (state == STATE_TURN && players.indexOf(p) == turnIdx);
+		room.WriteAll(Protocol.PLAYER_OUT + Protocol.SEP + p.name + Protocol.SEP + Protocol.OUT_DISCONNECT);
+		removePlayer(p);
+		if (checkGameOver())
+			return;
+		if (wasTurn) { // 턴인 사람이 나갔으면 그 자리의 다음 사람에게 턴을 넘긴다
+			stopTimer();
+			startTurn(turnIdx);
+		}
+	}
+
+	// ---------- 진행 ----------
+
+	// 라운드 시작: 카드를 나눠 주고 첫 턴을 시작한다 (rules.md 2.1)
+	private void startRound() {
+		roundNo++;
+		pulledThisRound = false;
+		Vector<String> names = new Vector<String>();
+		for (int i = 0; i < players.size(); i++) {
+			names.add(players.get(i).name);
+		}
+		table.startRound(names);
+		room.WriteAll(table.roundStartMessage(roundNo));
+		for (int i = 0; i < players.size(); i++) {
+			Player p = players.get(i);
+			p.user.WriteOne(table.handMessage(p.name)); // 손패는 본인에게만
+		}
+		startTurn(startIdx);
+	}
+
+	// from 위치부터 차례로 보면서 손패가 남은 사람에게 턴을 준다
+	private void startTurn(int from) {
+		int holders = table.countHolders();
+		if (holders == 0) { // 손패를 가진 사람이 없으면 라운드 종료 (rules.md 2.6)
+			endRound();
+			return;
+		}
+		int n = players.size();
+		for (int i = 0; i < n; i++) {
+			int idx = (from + i) % n;
+			if (table.getHandCount(players.get(idx).name) > 0) {
+				turnIdx = idx;
+				break;
+			}
+		}
+		turnNo++;
+		forceCheck = (holders == 1); // 손패를 가진 사람이 이 사람 1명뿐이면 강제 검사 (rules.md 2.5)
+		state = STATE_TURN;
+
+		Player p = players.get(turnIdx);
+		String canDoubt = Protocol.NO;
+		if (canDoubt(p))
+			canDoubt = Protocol.YES;
+		room.WriteAll(Protocol.TURN + Protocol.SEP + p.name + Protocol.SEP + turnNo + Protocol.SEP + canDoubt);
+		if (forceCheck)
+			room.WriteAll(Protocol.FORCE_CHECK + Protocol.SEP + p.name);
+
+		stopTimer();
+		timer = new TurnTimer(room, turnNo); // 스레드는 다시 start 할 수 없어서 턴마다 새로 만든다
+		timer.start();
+	}
+
+	// 테이블에 카드가 있고, 그 카드를 낸 사람이 본인이 아닐 때만 의심할 수 있다 (rules.md 2.2)
+	private boolean canDoubt(Player p) {
+		return table.hasLastPlay() && !p.name.equals(table.getLastPlayer());
+	}
+
+	// 카드를 낸 뒤의 처리 (직접 냈을 때, 시간 초과로 대신 냈을 때 공통)
+	private void afterPlay(Player p) {
+		stopTimer();
+		room.WriteAll(table.playedMessage()); // 몇 장 냈는지만 방 전체에
+		p.user.WriteOne(table.handMessage(p.name)); // 바뀐 손패는 본인에게만
+		if (table.getHandCount(p.name) == 0)
+			room.WriteAll(Protocol.SAFE + Protocol.SEP + p.name);
+
+		if (forceCheck) { // 강제 검사에서 카드를 내면 의심 없이 바로 뒤집는다 (rules.md 2.5)
+			room.WriteAll(table.revealMessage(null));
+			boolean lie = table.isLie();
+			table.clearLastPlay();
+			if (lie) { // 가짜가 있으면 낸 사람이 당기고, 전부 진짜면 아무도 당기지 않는다
+				pullRoulette(p);
+				if (state == STATE_OVER)
+					return;
+			}
+			endRound();
+			return;
+		}
+		startTurn(turnIdx + 1); // 다음 사람
+	}
+
+	// 의심: 거짓이면 낸 사람, 진실이면 의심한 사람이 룰렛을 당긴다 (rules.md 2.3)
+	private void doubt(Player p) {
+		if (table.hasLastPlay() == false) {
+			p.user.WriteOne(Protocol.ERROR + Protocol.SEP + "의심할 카드가 없습니다");
+			return;
+		}
+		if (p.name.equals(table.getLastPlayer())) {
+			p.user.WriteOne(Protocol.ERROR + Protocol.SEP + "자기가 낸 카드는 의심할 수 없습니다");
+			return;
+		}
+		stopTimer();
+		room.WriteAll(table.revealMessage(p.name));
+		Player loser = p;
+		if (table.isLie())
+			loser = findPlayer(table.getLastPlayer());
+		table.clearLastPlay();
+
+		pullRoulette(loser);
+		if (state == STATE_OVER)
+			return;
+		if (forceCheck) { // 강제 검사에서 판정이 한 번 일어나면 라운드 종료
+			endRound();
+			return;
+		}
+		startTurn(startIdx); // 룰렛을 당긴 사람(탈락했으면 다음 사람)이 턴을 잡는다
+	}
+
+	// 룰렛 당기기. 실탄 위치는 보내지 않고 결과와 당긴 횟수만 보낸다 (rules.md 3장)
+	private void pullRoulette(Player p) {
+		pulledThisRound = true;
+		String result = p.roulette.pull();
+		room.WriteAll(Protocol.ROULETTE + Protocol.SEP + p.name + Protocol.SEP + result + Protocol.SEP
+				+ p.roulette.getPullCount());
+		startIdx = players.indexOf(p); // 다음 턴과 다음 라운드 첫 턴은 이 사람부터
+		if (result.equals(Protocol.DEAD)) {
+			room.WriteAll(Protocol.PLAYER_OUT + Protocol.SEP + p.name + Protocol.SEP + Protocol.OUT_ROULETTE);
+			removePlayer(p); // startIdx는 같은 자리를 가리키게 되므로 자연히 다음 사람이 된다
+			checkGameOver();
+		}
+	}
+
+	// 라운드 종료: ROUND_END를 보내고 잠금 밖 스레드에서 3초 기다린 뒤 다음 라운드
+	private void endRound() {
+		stopTimer();
+		if (pulledThisRound == false) // 아무도 룰렛을 당기지 않았으면 마지막 턴을 잡았던 사람부터 (rules.md 2.1)
+			startIdx = turnIdx;
+		state = STATE_ROUND_WAIT;
+		room.WriteAll(Protocol.ROUND_END + Protocol.SEP + roundNo);
+		new RoundWait().start();
+	}
+
+	// 살아 있는 사람이 1명 이하가 되면 게임 종료. 끝났으면 true
+	private boolean checkGameOver() {
+		if (players.size() > 1)
+			return false;
+		stopTimer();
+		state = STATE_OVER;
+		String winner = Protocol.EMPTY;
+		if (players.size() == 1)
+			winner = players.get(0).name;
+		// 배신자 모드는 13주차에 연결하므로 지금은 배신자 칸을 비운다
+		room.WriteAll(Protocol.GAME_OVER + Protocol.SEP + winner + Protocol.SEP + Protocol.WIN_LAST + Protocol.SEP
+				+ Protocol.EMPTY);
+		return true;
+	}
+
+	// ---------- 도움 메서드 ----------
+
+	// 탈락하거나 나간 사람을 턴 순서에서 뺀다. 뒤 사람들이 한 칸씩 당겨지므로 위치 값도 맞춰 준다
+	private void removePlayer(Player p) {
+		int idx = players.indexOf(p);
+		players.remove(idx);
+		table.removePlayer(p.name); // 손패를 버리고, 직전에 낸 사람이면 테이블 더미도 비운다
+		if (idx < turnIdx)
+			turnIdx--;
+		if (idx < startIdx)
+			startIdx--;
+		// 맨 끝 사람이 빠졌으면 처음 사람으로 돌아간다
+		if (players.size() > 0) {
+			turnIdx = turnIdx % players.size();
+			startIdx = startIdx % players.size();
+		}
+	}
+
+	private Player findPlayer(UserService user) {
+		for (int i = 0; i < players.size(); i++) {
+			if (players.get(i).user == user)
+				return players.get(i);
+		}
+		return null;
+	}
+
+	private Player findPlayer(String name) {
+		for (int i = 0; i < players.size(); i++) {
+			if (players.get(i).name.equals(name))
+				return players.get(i);
+		}
+		return null;
+	}
+
+	private void stopTimer() {
+		if (timer != null)
+			timer.stopTimer();
+		timer = null;
+	}
+
+	// ROUND_END 후 3초를 기다리는 스레드
+	// Room 잠금 안에서 sleep하면 그동안 방 전체가 멈추므로, 잠금 밖의 별도 스레드에서 기다린 뒤 Room을 부른다.
+	class RoundWait extends Thread {
+		public void run() {
+			try {
+				Thread.sleep(ROUND_WAIT_SECONDS * 1000);
+			} catch (InterruptedException e) {
+				return;
+			}
+			room.roundWaitDone(); // 잠금은 Room이 잡는다
+		}
+	}
+}
