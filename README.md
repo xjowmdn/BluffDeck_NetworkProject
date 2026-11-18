@@ -54,7 +54,7 @@ docs/       계획서, rules.md, protocol.md
 .project, .classpath, .settings/   Eclipse 프로젝트 설정 (같이 올림)
 ```
 
-## Room ↔ GameEngine 연결 (B 확인 필요)
+## Room ↔ GameEngine 연결
 
 `GameEngine`은 자기 잠금 없이 항상 Room 잠금 안에서만 실행합니다. 잠금 순서는 RoomManager → Room → UserService이고, Room 잠금 안에서 `Thread.sleep`을 쓰거나 RoomManager를 부르면 안 됩니다.
 
@@ -64,13 +64,17 @@ docs/       계획서, rules.md, protocol.md
 | Room (있음) | `void WriteAll(String msg)` | 방 전체 전송 | GameEngine |
 | Room (있음) | `boolean isTraitorMode()` | 배신자 모드 여부 | GameEngine |
 | UserService (있음) | `void WriteOne(String msg)` | 본인에게만 전송 (손패, 역할 등) | GameEngine |
-| Room (있음) | `void gameAction(UserService user, String[] args)` | `PLAY`, `DOUBT`, `USE_ITEM`, `ACCUSE`를 잠금 안에서 `game.handle()`로 넘김 | UserService |
-| Room (있음) | `void timerTick(int turnNo, int remain)` | 1초마다 잠금 안에서 `game.onTick()` 호출 (`remain`이 0이면 시간 초과) | TurnTimer |
-| Room (있음) | `void endGame()` | 대기 상태로 돌리고 `ROOM_INFO` 전송. 로비 목록은 Room이 잠금을 푼 뒤 갱신 | GameEngine (`GAME_OVER` 보낸 뒤) |
+| Room (있음) | `void gameAction(UserService user, String[] args)` | `PLAY`, `DOUBT`, `USE_ITEM`을 잠금 안에서 `game.handle()`로 넘김 | UserService |
+| Room (있음) | `void timerTick(int turnNo, int remain)` | 1초마다 잠금 안에서 `game.onTimer()` 호출 | `TurnTimer.tick()` |
+| Room (있음) | `void timerTimeout(int turnNo)` | 시간 초과 때 잠금 안에서 `game.onTimeout()` 호출 | `TurnTimer.timeout()` |
+| Room (있음) | `void roundWaitDone()` | `ROUND_END` 후 대기가 끝나면 잠금 안에서 `game.nextRound()` 호출 | 잠금 밖 대기 스레드 |
 | GameEngine (B) | `GameEngine(Room room)` + `void start()` | 게임 시작 | `Room.startGame()` |
 | GameEngine (B) | `void handle(UserService user, String[] args)` | 턴 확인 후 게임 명령 처리 | `Room.gameAction()` |
-| GameEngine (B) | `void onTick(int turnNo, int remain)` | 현재 턴 번호일 때만 `TIMER` 전송, 시간 초과 처리 | `Room.timerTick()` |
+| GameEngine (B) | `void onTimer(int turnNo, int remain)` | 현재 턴 번호일 때만 `TIMER` 전송 | `Room.timerTick()` |
+| GameEngine (B) | `void onTimeout(int turnNo)` | 현재 턴 번호일 때만 시간 초과 처리 | `Room.timerTimeout()` |
+| GameEngine (B) | `void nextRound()` | 다음 라운드 시작 | `Room.roundWaitDone()` |
 | GameEngine (B) | `void playerLeft(UserService user)` | 게임 중 나감·끊김 처리 | `Room.removeUser()` |
+| GameEngine (B) | `boolean isOver()` | 게임이 끝났는지 알려 줌. 엔진은 `GAME_OVER`만 보내고, 대기 상태 복귀와 로비 목록 갱신은 Room이 함 | Room (GameEngine 호출이 끝날 때마다) |
 
 `GameEngine.java`를 추가할 때 `Room.java`에서 `// [GameEngine 연결] ` 표시만 지우면 연결됩니다.
 

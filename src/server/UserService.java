@@ -101,7 +101,6 @@ public class UserService extends Thread {
 				case Protocol.PLAY:
 				case Protocol.DOUBT:
 				case Protocol.USE_ITEM:
-				case Protocol.ACCUSE:
 					Room myRoom = room;
 					if (myRoom == null)
 						WriteOne(Protocol.ERROR + Protocol.SEP + "방에 들어가 있지 않습니다");

@@ -66,7 +66,7 @@ public class Room {
 	// RoomManager에서만 부른다. 나간 사람이 방장이었으면 다음 사람이 자동으로 방장이 된다(0번).
 	synchronized void removeUser(UserService user) {
 		users.remove(user);
-		// [GameEngine 연결] if (playing) game.playerLeft(user);
+		// [GameEngine 연결] if (playing) { game.playerLeft(user); finishIfOver(); }
 	}
 
 	// 방 안의 모든 사람에게 전송
@@ -142,7 +142,7 @@ public class Room {
 	// 그래서 바깥 메서드에는 synchronized를 붙이지 않고, 잠금이 풀린 뒤에 로비 목록을 갱신한다.
 	// Room 잠금 안에서는 Thread.sleep을 쓰면 안 된다 (그동안 이 방의 입력과 타이머가 모두 멈춘다).
 
-	// PLAY, DOUBT, USE_ITEM, ACCUSE 처리 (UserService에서 부름)
+	// PLAY, DOUBT, USE_ITEM 처리 (UserService에서 부름)
 	public void gameAction(UserService user, String[] args) {
 		if (gameActionLocked(user, args)) // 이 요청으로 게임이 끝났으면
 			roomManager.sendListToLobby();
@@ -154,11 +154,10 @@ public class Room {
 			return false;
 		}
 		// [GameEngine 연결] game.handle(user, args);
-		return playing == false;
+		return finishIfOver();
 	}
 
-	// 타이머 1초마다 호출 (TurnTimer에서 부름). remain이 0이면 시간 초과
-	// 강제 검사 중 시간 초과로 게임이 끝날 수 있어서 게임 명령과 똑같이 처리한다.
+	// 타이머 1초마다 호출 (TurnTimer.tick에서 부름)
 	public void timerTick(int turnNo, int remain) {
 		if (timerTickLocked(turnNo, remain))
 			roomManager.sendListToLobby();
@@ -167,12 +166,45 @@ public class Room {
 	private synchronized boolean timerTickLocked(int turnNo, int remain) {
 		if (playing == false) // 게임이 이미 끝난 뒤에 늦게 온 타이머는 무시
 			return false;
-		// [GameEngine 연결] game.onTick(turnNo, remain);
-		return playing == false;
+		// [GameEngine 연결] game.onTimer(turnNo, remain);
+		return finishIfOver();
 	}
 
-	// 게임이 끝났을 때 GameEngine이 GAME_OVER를 보낸 뒤 부른다. 대기 상태로 돌아간다.
-	public synchronized void endGame() {
+	// 턴 시간 초과 (TurnTimer.timeout에서 부름)
+	// 강제 검사 중 시간 초과로 게임이 끝날 수 있어서 게임 명령과 똑같이 처리한다.
+	public void timerTimeout(int turnNo) {
+		if (timerTimeoutLocked(turnNo))
+			roomManager.sendListToLobby();
+	}
+
+	private synchronized boolean timerTimeoutLocked(int turnNo) {
+		if (playing == false)
+			return false;
+		// [GameEngine 연결] game.onTimeout(turnNo);
+		return finishIfOver();
+	}
+
+	// ROUND_END 후 잠금 밖에서 기다리던 스레드가 대기를 마치고 부른다
+	public void roundWaitDone() {
+		if (roundWaitDoneLocked())
+			roomManager.sendListToLobby();
+	}
+
+	private synchronized boolean roundWaitDoneLocked() {
+		if (playing == false) // 기다리는 동안 게임이 끝났으면 무시
+			return false;
+		// [GameEngine 연결] game.nextRound();
+		return finishIfOver();
+	}
+
+	// GameEngine 호출이 끝날 때마다 확인한다. 게임이 끝났으면 대기 상태로 돌리고 true를 돌려준다.
+	private boolean finishIfOver() {
+		// [GameEngine 연결] if (playing && game.isOver()) { endGame(); return true; }
+		return false;
+	}
+
+	// 게임 종료 처리: 대기 상태로 돌아가고 대기실 정보를 다시 보낸다
+	private void endGame() {
 		playing = false;
 		// [GameEngine 연결] game = null;
 		WriteAll(getInfoMessage());
