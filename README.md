@@ -43,7 +43,9 @@ src/
             RoomManager(방 목록·만들기·입장·나가기), Room(방 하나)     ← 있음
             Roulette(플레이어 한 명의 6칸 실린더),
             TurnTimer(턴 하나의 20초를 세는 스레드, 전송 연결 전)       ← 있음
-            Deck, Card, GameEngine, Item                             ← 예정
+            Deck(카드 20장), CardTable(분배·내기 검사·판정, 소켓 없음),
+            CardTableTest(CardTable 단독 테스트)                     ← 있음
+            GameEngine, Item                                         ← 예정
   client/   ClientMain(접속 화면), NetworkClient(서버 연결·수신 스레드),
             LobbyView(로비), WaitingRoomView(대기실)                  ← 있음
             GameView, ResultView                                     ← 예정
@@ -52,20 +54,37 @@ docs/       계획서, rules.md, protocol.md
 .project, .classpath, .settings/   Eclipse 프로젝트 설정 (같이 올림)
 ```
 
-## Room ↔ GameEngine 연결 (초안) `[확정 필요]`
+## Room ↔ GameEngine 연결 (B 확인 필요)
 
-12주차에 방(A)과 게임 진행(B)을 합칠 때 서로 부를 메서드입니다. 팀원(송민근)과 맞춘 뒤 `[확정 필요]`를 지웁니다.
+`GameEngine`은 자기 잠금 없이 항상 Room 잠금 안에서만 실행합니다. 잠금 순서는 RoomManager → Room → UserService이고, Room 잠금 안에서 `Thread.sleep`을 쓰거나 RoomManager를 부르면 안 됩니다.
 
 | 누가 가진 메서드 | 메서드 | 하는 일 | 부르는 곳 |
 |---|---|---|---|
-| Room (A, 있음) | `Vector<UserService> getUsers()` | 방 사람 목록 복사본 (입장 순서 = 턴 순서) | GameEngine |
-| Room (A, 있음) | `void WriteAll(String msg)` | 방 전체 전송 | GameEngine |
-| Room (A, 있음) | `boolean isTraitorMode()` | 배신자 모드 여부 | GameEngine |
+| Room (있음) | `Vector<UserService> getUsers()` | 방 사람 목록 복사본 (입장 순서 = 턴 순서) | GameEngine |
+| Room (있음) | `void WriteAll(String msg)` | 방 전체 전송 | GameEngine |
+| Room (있음) | `boolean isTraitorMode()` | 배신자 모드 여부 | GameEngine |
 | UserService (있음) | `void WriteOne(String msg)` | 본인에게만 전송 (손패, 역할 등) | GameEngine |
-| Room (A, 추가 예정) | `void endGame()` | 게임 끝 → 대기 상태로, `ROOM_INFO`·`ROOM_LIST` 다시 전송 | GameEngine (`GAME_OVER` 보낸 뒤) |
-| GameEngine (B) | `GameEngine(Room room)` + `void start()` | 게임 시작 (카드 분배는 A의 Deck 사용) | `Room.startGame()` |
-| GameEngine (B) | `void handle(UserService user, String[] args)` | `PLAY`, `DOUBT`, `USE_ITEM`, `ACCUSE` 처리 | `UserService.run()` switch |
-| GameEngine (B) | `void playerLeft(UserService user)` | 게임 중 나감·끊김 처리 (F12) | `Room.removeUser()` |
+| Room (있음) | `void gameAction(UserService user, String[] args)` | `PLAY`, `DOUBT`, `USE_ITEM`, `ACCUSE`를 잠금 안에서 `game.handle()`로 넘김 | UserService |
+| Room (있음) | `void timerTick(int turnNo, int remain)` | 1초마다 잠금 안에서 `game.onTick()` 호출 (`remain`이 0이면 시간 초과) | TurnTimer |
+| Room (있음) | `void endGame()` | 대기 상태로 돌리고 `ROOM_INFO` 전송. 로비 목록은 Room이 잠금을 푼 뒤 갱신 | GameEngine (`GAME_OVER` 보낸 뒤) |
+| GameEngine (B) | `GameEngine(Room room)` + `void start()` | 게임 시작 | `Room.startGame()` |
+| GameEngine (B) | `void handle(UserService user, String[] args)` | 턴 확인 후 게임 명령 처리 | `Room.gameAction()` |
+| GameEngine (B) | `void onTick(int turnNo, int remain)` | 현재 턴 번호일 때만 `TIMER` 전송, 시간 초과 처리 | `Room.timerTick()` |
+| GameEngine (B) | `void playerLeft(UserService user)` | 게임 중 나감·끊김 처리 | `Room.removeUser()` |
+
+`GameEngine.java`를 추가할 때 `Room.java`에서 `// [GameEngine 연결] ` 표시만 지우면 연결됩니다.
+
+### GameEngine에서 CardTable 쓰는 방법
+
+| 상황 | 호출 |
+|---|---|
+| 라운드 시작 | `startRound(살아 있는 닉네임 목록)` → `roundStartMessage(번호)`를 방 전체에, `handMessage(닉네임)`을 각자에게 전송 |
+| `PLAY` | `play(닉네임, args[2])`가 null이면 `playedMessage()`를 방 전체에, `handMessage(닉네임)`을 본인에게 전송. null이 아니면 그 문장을 `ERROR`로 전송 |
+| `DOUBT` | `hasLastPlay()` 확인 → `isLie()`, `getLastPlayer()`로 룰렛 당길 사람 결정 → `revealMessage(의심한 사람)` 전송 → `clearLastPlay()` |
+| 강제 검사 | `play()` 후 `revealMessage(null)` 전송, 판정은 `DOUBT`와 같음 |
+| 시간 초과 | `autoPlay(닉네임)` 후 `PLAY`와 같이 전송 |
+| 탈락·나감 | `removePlayer(닉네임)` |
+| 강제 검사·라운드 종료 판단 | `countHolders()`, `getHandCount(닉네임)` |
 
 ## 작업 규칙
 

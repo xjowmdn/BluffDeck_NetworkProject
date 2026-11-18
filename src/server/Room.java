@@ -16,10 +16,13 @@ public class Room {
 	private Vector<UserService> users = new Vector<UserService>(); // 입장 순서. 0번이 방장
 	private boolean traitorMode = false;
 	private boolean playing = false; // 게임 중이면 true (새로 들어올 수 없음)
+	private RoomManager roomManager; // 게임이 끝났을 때 로비 목록을 갱신하기 위해 받아 둔다
+	// [GameEngine 연결] private GameEngine game = null;
 
-	public Room(int roomNo, String roomName) {
+	public Room(int roomNo, String roomName, RoomManager roomManager) {
 		this.roomNo = roomNo;
 		this.roomName = roomName;
+		this.roomManager = roomManager;
 	}
 
 	public int getRoomNo() {
@@ -63,7 +66,7 @@ public class Room {
 	// RoomManager에서만 부른다. 나간 사람이 방장이었으면 다음 사람이 자동으로 방장이 된다(0번).
 	synchronized void removeUser(UserService user) {
 		users.remove(user);
-		// TODO 12주차: 게임 중이면 GameEngine에 알리기 (game.playerLeft(user))
+		// [GameEngine 연결] if (playing) game.playerLeft(user);
 	}
 
 	// 방 안의 모든 사람에게 전송
@@ -128,7 +131,50 @@ public class Room {
 			names += users.get(i).getUserName();
 		}
 		WriteAll(Protocol.GAME_STARTED + Protocol.SEP + names);
-		// TODO 12주차: 여기서 GameEngine을 만들고 시작한다 (game = new GameEngine(this); game.start();)
+		// [GameEngine 연결] game = new GameEngine(this);
+		// [GameEngine 연결] game.start();
 		return null;
+	}
+
+	// ---------- 게임 진행 연결 ----------
+	// GameEngine은 자기 잠금 없이 항상 Room 잠금 안에서만 실행된다.
+	// 잠금 순서가 RoomManager → Room 이므로 Room 잠금 안에서 RoomManager를 부르면 서로 기다리다 멈출 수 있다.
+	// 그래서 바깥 메서드에는 synchronized를 붙이지 않고, 잠금이 풀린 뒤에 로비 목록을 갱신한다.
+	// Room 잠금 안에서는 Thread.sleep을 쓰면 안 된다 (그동안 이 방의 입력과 타이머가 모두 멈춘다).
+
+	// PLAY, DOUBT, USE_ITEM, ACCUSE 처리 (UserService에서 부름)
+	public void gameAction(UserService user, String[] args) {
+		if (gameActionLocked(user, args)) // 이 요청으로 게임이 끝났으면
+			roomManager.sendListToLobby();
+	}
+
+	private synchronized boolean gameActionLocked(UserService user, String[] args) {
+		if (playing == false) {
+			user.WriteOne(Protocol.ERROR + Protocol.SEP + "게임 중이 아닙니다");
+			return false;
+		}
+		// [GameEngine 연결] game.handle(user, args);
+		return playing == false;
+	}
+
+	// 타이머 1초마다 호출 (TurnTimer에서 부름). remain이 0이면 시간 초과
+	// 강제 검사 중 시간 초과로 게임이 끝날 수 있어서 게임 명령과 똑같이 처리한다.
+	public void timerTick(int turnNo, int remain) {
+		if (timerTickLocked(turnNo, remain))
+			roomManager.sendListToLobby();
+	}
+
+	private synchronized boolean timerTickLocked(int turnNo, int remain) {
+		if (playing == false) // 게임이 이미 끝난 뒤에 늦게 온 타이머는 무시
+			return false;
+		// [GameEngine 연결] game.onTick(turnNo, remain);
+		return playing == false;
+	}
+
+	// 게임이 끝났을 때 GameEngine이 GAME_OVER를 보낸 뒤 부른다. 대기 상태로 돌아간다.
+	public synchronized void endGame() {
+		playing = false;
+		// [GameEngine 연결] game = null;
+		WriteAll(getInfoMessage());
 	}
 }

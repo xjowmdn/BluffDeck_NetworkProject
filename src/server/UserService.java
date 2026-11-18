@@ -97,6 +97,18 @@ public class UserService extends Thread {
 					roomCommand(args[0], lastArg(msg));
 					break;
 
+				// ---------- 게임 진행: Room을 거쳐 GameEngine으로 넘긴다 (임동욱 추가) ----------
+				case Protocol.PLAY:
+				case Protocol.DOUBT:
+				case Protocol.USE_ITEM:
+				case Protocol.ACCUSE:
+					Room myRoom = room;
+					if (myRoom == null)
+						WriteOne(Protocol.ERROR + Protocol.SEP + "방에 들어가 있지 않습니다");
+					else
+						myRoom.gameAction(this, args);
+					break;
+
 				default:
 					// 로비·방·게임 명령어는 다음 단계에서 여기에 case를 추가한다
 					server.AppendText("아직 처리하지 않는 명령어: " + args[0]);

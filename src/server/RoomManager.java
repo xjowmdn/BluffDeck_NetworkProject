@@ -45,7 +45,7 @@ public class RoomManager {
 			user.WriteOne(Protocol.ROOM_JOIN_FAIL + Protocol.SEP + reason);
 			return;
 		}
-		Room room = new Room(nextRoomNo, roomName);
+		Room room = new Room(nextRoomNo, roomName, this);
 		nextRoomNo++;
 		rooms.add(room);
 		server.AppendText(user.getUserName() + " 방 만들기: " + room.getRoomNo() + "번 " + roomName);
