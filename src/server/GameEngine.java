@@ -33,12 +33,13 @@ public class GameEngine {
 
 	private Room room;
 	private CardTable table = new CardTable();
-	private Vector<Player> players = new Vector<Player>(); // 살아 있는 사람, 턴 순서 = 입장 순서
+	private Vector<Player> players = new Vector<Player>(); // 살아 있는 사람, 턴 순서 = 입장 순서 (역회전이면 거꾸로)
 	private int state = STATE_READY;
 	private int roundNo = 0;
 	private int turnNo = 0; // 매 턴 1씩 증가. 요청의 턴 번호와 비교한다
 	private int turnIdx = 0; // 지금 턴인 사람의 players 안 위치
 	private int startIdx = 0; // 판정 뒤 턴, 다음 라운드 첫 턴을 잡을 사람의 위치
+	private int direction = 1; // 턴 방향. 1이면 입장 순서, -1이면 반대 (역회전을 쓸 때마다 부호가 바뀜)
 	private boolean forceCheck = false; // 지금 턴이 강제 검사인지 (rules.md 2.5)
 	private boolean pulledThisRound = false; // 이번 라운드에 누군가 룰렛을 당겼는지
 	private TurnTimer timer = null;
@@ -178,7 +179,7 @@ public class GameEngine {
 		}
 	}
 
-	// from 위치부터 차례로 보면서 손패가 남은 사람에게 턴을 준다
+	// from 위치부터 지금 턴 방향으로 차례로 보면서 손패가 남은 사람에게 턴을 준다
 	private void startTurn(int from) {
 		int holders = table.countHolders();
 		if (holders == 0) { // 손패를 가진 사람이 없으면 라운드 종료 (rules.md 2.6)
@@ -187,7 +188,8 @@ public class GameEngine {
 		}
 		int n = players.size();
 		for (int i = 0; i < n; i++) {
-			int idx = (from + i) % n;
+			// 역방향이면 음수가 될 수 있어서 n을 더한 뒤 다시 나머지를 구한다
+			int idx = ((from + i * direction) % n + n) % n;
 			if (table.getHandCount(players.get(idx).name) > 0) {
 				turnIdx = idx;
 				break;
@@ -235,7 +237,7 @@ public class GameEngine {
 			endRound();
 			return;
 		}
-		startTurn(turnIdx + 1); // 다음 사람
+		startTurn(turnIdx + direction); // 지금 방향의 다음 사람
 	}
 
 	// 의심: 거짓이면 낸 사람, 진실이면 의심한 사람이 룰렛을 당긴다 (rules.md 2.3)
@@ -279,7 +281,10 @@ public class GameEngine {
 		case Protocol.RELOAD:
 			p.roulette.reload(); // 새 실탄 위치는 서버만 가지므로 어떤 메시지에도 넣지 않는다
 			break;
-		default: // 역회전과 엿보기는 다음 단계에서 연결한다. 거절했으므로 쓴 것으로 치지 않는다
+		case Protocol.REVERSE:
+			direction = -direction; // 2명일 때도 똑같이 뒤집는다 (화면의 방향 표시와 맞추기 위해)
+			break;
+		default: // 엿보기는 다음 단계에서 연결한다. 거절했으므로 쓴 것으로 치지 않는다
 			p.user.WriteOne(Protocol.ERROR + Protocol.SEP + "아직 지원하지 않는 아이템입니다");
 			return;
 		}
@@ -296,7 +301,7 @@ public class GameEngine {
 		startIdx = players.indexOf(p); // 다음 턴과 다음 라운드 첫 턴은 이 사람부터
 		if (result.equals(Protocol.DEAD)) {
 			room.WriteAll(Protocol.PLAYER_OUT + Protocol.SEP + p.name + Protocol.SEP + Protocol.OUT_ROULETTE);
-			removePlayer(p); // startIdx는 같은 자리를 가리키게 되므로 자연히 다음 사람이 된다
+			removePlayer(p); // startIdx가 지금 방향의 다음 사람으로 바뀐다
 			checkGameOver();
 		}
 	}
@@ -333,15 +338,21 @@ public class GameEngine {
 		int idx = players.indexOf(p);
 		players.remove(idx);
 		table.removePlayer(p.name); // 손패를 버리고, 직전에 낸 사람이면 테이블 더미도 비운다
-		if (idx < turnIdx)
-			turnIdx--;
-		if (idx < startIdx)
-			startIdx--;
-		// 맨 끝 사람이 빠졌으면 처음 사람으로 돌아간다
-		if (players.size() > 0) {
-			turnIdx = turnIdx % players.size();
-			startIdx = startIdx % players.size();
-		}
+		turnIdx = fixIndex(turnIdx, idx);
+		startIdx = fixIndex(startIdx, idx);
+	}
+
+	// removed 자리가 빠진 뒤 pos가 가리켜야 할 자리를 돌려준다
+	private int fixIndex(int pos, int removed) {
+		int n = players.size();
+		if (n == 0)
+			return 0;
+		if (removed < pos)
+			pos--;
+		else if (removed == pos && direction == -1)
+			pos--; // 정방향은 뒤 사람이 이 자리로 당겨져 와서 그대로 두면 되지만, 역방향의 다음 사람은 한 칸 앞이다
+		// 처음 사람의 앞은 맨 끝 사람, 맨 끝 사람의 뒤는 처음 사람
+		return (pos + n) % n;
 	}
 
 	private Player findPlayer(UserService user) {
