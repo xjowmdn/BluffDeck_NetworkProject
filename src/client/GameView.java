@@ -2,6 +2,8 @@ package client;
 
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.Vector;
@@ -27,12 +29,19 @@ public class GameView extends JFrame {
 	private static final long serialVersionUID = 1L;
 
 	private static final int HAND_SIZE = 5; // 손패 칸 수 (rules.md 1장)
+	private static final int MAX_PLAY = 3; // 한 번에 낼 수 있는 최대 장수 (rules.md 2.2)
 
 	// 색과 글꼴 (공용 클래스가 정해지기 전까지 여기에 둔다)
 	private static final Color COLOR_TABLE = new Color(214, 232, 214); // 테이블 배경
 	private static final Color COLOR_BOX = new Color(245, 240, 228); // 플레이어 칸 배경
 	private static final Color COLOR_MY_BOX = new Color(222, 232, 246); // 내 칸 배경
 	private static final Color COLOR_LINE = new Color(150, 140, 120); // 테두리
+	private static final Color COLOR_PICK = new Color(200, 40, 40); // 고른 카드 테두리
+	private static final Color COLOR_BACK = new Color(90, 100, 130); // 카드 뒷면
+	private static final Color COLOR_GOLD = new Color(255, 221, 110);
+	private static final Color COLOR_SILVER = new Color(214, 220, 228);
+	private static final Color COLOR_BRONZE = new Color(224, 170, 120);
+	private static final Color COLOR_WILD = new Color(206, 178, 236);
 	private static final Font FONT_TITLE = new Font("Dialog", Font.BOLD, 18);
 	private static final Font FONT_BOLD = new Font("Dialog", Font.BOLD, 13);
 	private static final Font FONT_NORMAL = new Font("Dialog", Font.PLAIN, 12);
@@ -43,8 +52,10 @@ public class GameView extends JFrame {
 	// 테이블
 	private JLabel lblRound;
 	private JLabel lblTableCard;
-	private JLabel lblPile; // 뒷면 카드 더미
-	private JLabel lblReveal; // 뒤집힌 카드와 판정
+	private JLabel lblPile; // 누가 몇 장 냈는지, 더미가 몇 장인지
+	private JLabel[] lblBacks = new JLabel[MAX_PLAY]; // 방금 낸 카드 (뒷면)
+	private JLabel lblReveal; // 마지막 판정. 다음 판정이나 새 라운드까지 남겨 둔다
+	private JLabel[] lblFronts = new JLabel[MAX_PLAY]; // 마지막 판정에서 뒤집힌 카드
 	private JLabel lblTimer;
 	private JLabel lblDirection;
 
@@ -64,6 +75,14 @@ public class GameView extends JFrame {
 	private NetworkClient network;
 	private WaitingRoomView waiting; // 게임이 끝나면 돌아갈 화면
 	private String userName;
+
+	// 서버가 알려 준 현재 상태 (화면 표시용. 판정은 서버가 한다)
+	private Vector<String> hand = new Vector<String>(); // 내 손패. 버튼과 같은 순서
+	private boolean[] picked = new boolean[HAND_SIZE]; // 같은 카드가 여러 장일 수 있어서 카드 이름이 아니라 위치로 고른다
+	private int pileCount = 0; // 더미에 쌓인 장수
+	private String turnNo = "0"; // 요청에 붙여 보낼 턴 번호
+	private boolean myTurn = false;
+	private boolean canDoubt = false;
 
 	// names: GAME_STARTED의 "닉1,닉2,..." (처음 방향의 턴 순서)
 	public GameView(NetworkClient network, WaitingRoomView waiting, String userName, String names) {
@@ -144,14 +163,22 @@ public class GameView extends JFrame {
 		lblPile = new JLabel("낸 카드 없음");
 		lblPile.setFont(FONT_BOLD);
 		lblPile.setHorizontalAlignment(SwingConstants.CENTER);
-		lblPile.setBounds(155, 15, 360, 65);
+		lblPile.setBounds(155, 8, 360, 24);
 		table.add(lblPile);
 
 		lblReveal = new JLabel(" ");
 		lblReveal.setFont(FONT_BOLD);
 		lblReveal.setHorizontalAlignment(SwingConstants.CENTER);
-		lblReveal.setBounds(155, 85, 360, 65);
+		lblReveal.setBounds(155, 84, 360, 24);
 		table.add(lblReveal);
+
+		for (int i = 0; i < MAX_PLAY; i++) {
+			lblBacks[i] = makeCardLabel(245 + i * 62, 34);
+			lblBacks[i].setBackground(COLOR_BACK);
+			table.add(lblBacks[i]);
+			lblFronts[i] = makeCardLabel(245 + i * 62, 111);
+			table.add(lblFronts[i]);
+		}
 
 		lblTimer = new JLabel("-");
 		lblTimer.setFont(new Font("Dialog", Font.BOLD, 32));
@@ -172,13 +199,26 @@ public class GameView extends JFrame {
 		contentPane.add(lblNotice);
 	}
 
+	// 테이블 위의 카드 한 장. 보여 줄 때만 setVisible(true)
+	private JLabel makeCardLabel(int x, int y) {
+		JLabel label = new JLabel("");
+		label.setFont(FONT_BOLD);
+		label.setHorizontalAlignment(SwingConstants.CENTER);
+		label.setOpaque(true); // 배경색이 보이게 한다
+		label.setBorder(BorderFactory.createLineBorder(COLOR_LINE));
+		label.setBounds(x, y, 56, 44);
+		label.setVisible(false);
+		return label;
+	}
+
 	// 내 손패, 엿본 카드, 버튼, 상태 줄
 	private void makeHand() {
 		for (int i = 0; i < HAND_SIZE; i++) {
 			btnCards[i] = new JButton("");
 			btnCards[i].setFont(FONT_BOLD);
 			btnCards[i].setBounds(170 + i * 78, 310, 72, 105);
-			btnCards[i].setEnabled(false);
+			btnCards[i].setVisible(false); // HAND를 받으면 카드 수만큼 보여 준다
+			btnCards[i].addActionListener(new CardAction(i));
 			contentPane.add(btnCards[i]);
 		}
 
@@ -210,6 +250,10 @@ public class GameView extends JFrame {
 		lblStatus = new JLabel(" ");
 		lblStatus.setBounds(10, 460, 670, 28);
 		contentPane.add(lblStatus);
+
+		Myaction action = new Myaction();
+		btnPlay.addActionListener(action);
+		btnDoubt.addActionListener(action);
 	}
 
 	// 오른쪽: 라운드 기록, 배신자 자리, 채팅 자리
@@ -277,6 +321,73 @@ public class GameView extends JFrame {
 		}
 	}
 
+	// ---------- 입력 ----------
+
+	// 손패 버튼 하나. 누를 때마다 고르기/빼기가 바뀐다
+	class CardAction implements ActionListener {
+		private int index; // 몇 번째 칸인지
+
+		CardAction(int index) {
+			this.index = index;
+		}
+
+		@Override
+		public void actionPerformed(ActionEvent e) {
+			if (picked[index] == false && countPicked() >= MAX_PLAY) {
+				showStatus("카드는 한 번에 " + MAX_PLAY + "장까지 낼 수 있습니다");
+				return;
+			}
+			picked[index] = !picked[index];
+			drawHand();
+		}
+	}
+
+	// 내기, 의심 버튼
+	class Myaction implements ActionListener {
+		@Override
+		public void actionPerformed(ActionEvent e) {
+			if (e.getSource() == btnPlay) {
+				String cards = "";
+				for (int i = 0; i < hand.size(); i++) {
+					if (picked[i] == false)
+						continue;
+					if (cards.length() > 0)
+						cards += Protocol.LIST_SEP;
+					cards += hand.get(i);
+				}
+				if (cards.length() == 0) {
+					showStatus("낼 카드를 고르세요");
+					return;
+				}
+				request(Protocol.PLAY + Protocol.SEP + turnNo + Protocol.SEP + cards);
+			} else if (e.getSource() == btnDoubt) {
+				request(Protocol.DOUBT + Protocol.SEP + turnNo);
+			}
+		}
+	}
+
+	// 요청을 보내고 결과가 올 때까지 버튼을 꺼서 두 번 보내지 않게 한다
+	private void request(String msg) {
+		showStatus(" ");
+		setButtons(false);
+		network.send(msg);
+	}
+
+	private int countPicked() {
+		int count = 0;
+		for (int i = 0; i < HAND_SIZE; i++) {
+			if (picked[i])
+				count++;
+		}
+		return count;
+	}
+
+	// 버튼을 켜고 끄는 것은 화면 편의이고, 요청이 맞는지는 서버가 다시 검사한다
+	private void setButtons(boolean on) {
+		btnPlay.setEnabled(on);
+		btnDoubt.setEnabled(on && canDoubt);
+	}
+
 	// ---------- 서버 메시지 처리 ----------
 
 	// 게임 메시지를 명령어에 따라 나눈다 (NetworkClient가 Swing 스레드에서 부름)
@@ -285,6 +396,22 @@ public class GameView extends JFrame {
 		case Protocol.ROUND_START: // ROUND_START|라운드번호|테이블카드
 			if (args.length >= 3)
 				roundStart(args[1], args[2]);
+			break;
+		case Protocol.HAND: // HAND|카드,카드,... (0장이면 HAND|-)
+			if (args.length >= 2)
+				setHand(args[1]);
+			break;
+		case Protocol.TURN: // TURN|닉네임|턴번호|의심가능
+			if (args.length >= 4)
+				turnStart(args[1], args[2], args[3]);
+			break;
+		case Protocol.PLAYED: // PLAYED|닉네임|장수|남은손패수
+			if (args.length >= 4)
+				played(args[1], Integer.parseInt(args[2]), args[3]);
+			break;
+		case Protocol.REVEAL: // REVEAL|낸사람|의심한사람|카드,카드,...|결과
+			if (args.length >= 5)
+				reveal(args[1], args[2], args[3], args[4]);
 			break;
 		default:
 			break;
@@ -295,11 +422,143 @@ public class GameView extends JFrame {
 		lblRound.setText("라운드 " + roundNo);
 		lblTableCard.setText(cardName(tableCard));
 		lblNotice.setText("라운드 " + roundNo + " 시작");
+		clearPile();
+		lblReveal.setText(" ");
+		for (int i = 0; i < MAX_PLAY; i++) {
+			lblFronts[i].setVisible(false);
+		}
+		for (int i = 0; i < boxes.size(); i++) {
+			boxes.get(i).lblHand.setText("남은 카드 " + HAND_SIZE);
+		}
 	}
 
-	// ERROR 사유를 상태 줄에 표시
+	// 내 손패를 새로 받았다. 고른 카드는 초기화한다
+	private void setHand(String cards) {
+		hand.clear();
+		if (!cards.equals(Protocol.EMPTY)) {
+			String[] list = cards.split(Protocol.LIST_SEP);
+			for (int i = 0; i < list.length; i++) {
+				hand.add(list[i]);
+			}
+		}
+		for (int i = 0; i < HAND_SIZE; i++) {
+			picked[i] = false;
+		}
+		drawHand();
+	}
+
+	// 손패 버튼을 다시 그린다
+	private void drawHand() {
+		for (int i = 0; i < HAND_SIZE; i++) {
+			if (i >= hand.size()) {
+				btnCards[i].setVisible(false);
+				continue;
+			}
+			btnCards[i].setText(cardName(hand.get(i)));
+			btnCards[i].setBackground(cardColor(hand.get(i)));
+			if (picked[i])
+				btnCards[i].setBorder(BorderFactory.createLineBorder(COLOR_PICK, 4));
+			else
+				btnCards[i].setBorder(BorderFactory.createLineBorder(COLOR_LINE));
+			btnCards[i].setVisible(true);
+		}
+	}
+
+	private void turnStart(String name, String no, String doubt) {
+		turnNo = no;
+		myTurn = name.equals(userName);
+		canDoubt = doubt.equals(Protocol.YES);
+		showStatus(" ");
+		if (myTurn)
+			lblNotice.setText("내 차례입니다");
+		else
+			lblNotice.setText(name + "님의 차례입니다");
+		setButtons(myTurn);
+	}
+
+	// 카드를 냈다. 어떤 카드인지는 서버가 보내지 않으므로 뒷면으로 보여 준다
+	private void played(String name, int count, String remain) {
+		endTurn();
+		pileCount += count;
+		lblPile.setText(name + " " + count + "장 냄 (더미 " + pileCount + "장)");
+		for (int i = 0; i < MAX_PLAY; i++) {
+			lblBacks[i].setVisible(i < count);
+		}
+		PlayerBox box = findBox(name);
+		if (box != null)
+			box.lblHand.setText("남은 카드 " + remain);
+	}
+
+	// 판정 결과. 뒤집힌 카드를 보여 주고 더미를 비운다
+	private void reveal(String name, String doubter, String cards, String result) {
+		endTurn();
+		String text = name + "의 카드: ";
+		if (result.equals(Protocol.LIE))
+			text += "거짓!";
+		else
+			text += "진실!";
+		if (doubter.equals(Protocol.EMPTY))
+			text += " (강제 검사)";
+		else
+			text += " (의심: " + doubter + ")";
+		lblReveal.setText(text);
+
+		String[] list = cards.split(Protocol.LIST_SEP);
+		for (int i = 0; i < MAX_PLAY; i++) {
+			if (i < list.length) {
+				lblFronts[i].setText(cardName(list[i]));
+				lblFronts[i].setBackground(cardColor(list[i]));
+			}
+			lblFronts[i].setVisible(i < list.length);
+		}
+		clearPile();
+	}
+
+	// 이번 턴이 끝났으므로 다음 TURN이 올 때까지 버튼을 끈다
+	private void endTurn() {
+		myTurn = false;
+		setButtons(false);
+	}
+
+	private void clearPile() {
+		pileCount = 0;
+		lblPile.setText("낸 카드 없음");
+		for (int i = 0; i < MAX_PLAY; i++) {
+			lblBacks[i].setVisible(false);
+		}
+	}
+
+	// ERROR 사유를 상태 줄에 표시. 아직 내 턴이면 다시 할 수 있게 버튼을 켠다
 	public void showError(String reason) {
-		lblStatus.setText(reason);
+		showStatus(reason);
+		if (myTurn)
+			setButtons(true);
+	}
+
+	private void showStatus(String msg) {
+		lblStatus.setText(msg);
+	}
+
+	private PlayerBox findBox(String name) {
+		for (int i = 0; i < boxes.size(); i++) {
+			if (boxes.get(i).name.equals(name))
+				return boxes.get(i);
+		}
+		return null;
+	}
+
+	private Color cardColor(String code) {
+		switch (code) {
+		case Protocol.GOLD:
+			return COLOR_GOLD;
+		case Protocol.SILVER:
+			return COLOR_SILVER;
+		case Protocol.BRONZE:
+			return COLOR_BRONZE;
+		case Protocol.WILD:
+			return COLOR_WILD;
+		}
+		return COLOR_BOX;
 	}
 
 	// 카드 코드를 화면에 보일 이름으로 바꾼다 (rules.md 1장)
