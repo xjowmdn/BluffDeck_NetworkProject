@@ -29,6 +29,7 @@ public class GameView extends JFrame {
 	private static final long serialVersionUID = 1L;
 
 	private static final int HAND_SIZE = 5; // 손패 칸 수 (rules.md 1장)
+	private static final int HURRY_SECONDS = 5; // 남은 시간이 이 이하면 빨간색으로 보여 준다
 	private static final int MAX_PLAY = 3; // 한 번에 낼 수 있는 최대 장수 (rules.md 2.2)
 
 	// 색과 글꼴 (공용 클래스가 정해지기 전까지 여기에 둔다)
@@ -37,6 +38,11 @@ public class GameView extends JFrame {
 	private static final Color COLOR_MY_BOX = new Color(222, 232, 246); // 내 칸 배경
 	private static final Color COLOR_LINE = new Color(150, 140, 120); // 테두리
 	private static final Color COLOR_PICK = new Color(200, 40, 40); // 고른 카드 테두리
+	private static final Color COLOR_TURN = new Color(230, 130, 20); // 지금 차례인 사람의 테두리
+	private static final Color COLOR_SAFE = new Color(30, 130, 60); // 안전
+	private static final Color COLOR_DEAD = new Color(190, 30, 30); // 룰렛 탈락
+	private static final Color COLOR_LEFT = new Color(120, 120, 120); // 연결 끊김
+	private static final Color COLOR_OUT_BOX = new Color(215, 215, 215); // 빠진 사람의 칸 배경
 	private static final Color COLOR_BACK = new Color(90, 100, 130); // 카드 뒷면
 	private static final Color COLOR_GOLD = new Color(255, 221, 110);
 	private static final Color COLOR_SILVER = new Color(214, 220, 228);
@@ -80,6 +86,9 @@ public class GameView extends JFrame {
 	private Vector<String> hand = new Vector<String>(); // 내 손패. 버튼과 같은 순서
 	private boolean[] picked = new boolean[HAND_SIZE]; // 같은 카드가 여러 장일 수 있어서 카드 이름이 아니라 위치로 고른다
 	private int pileCount = 0; // 더미에 쌓인 장수
+	private String lastPlayer = ""; // 직전에 카드를 낸 사람
+	private boolean timedOut = false; // 이번에 낸 카드가 시간 초과로 대신 낸 것인지
+	private boolean watching = false; // 탈락해서 관전 중인지
 	private String turnNo = "0"; // 요청에 붙여 보낼 턴 번호
 	private boolean myTurn = false;
 	private boolean canDoubt = false;
@@ -289,7 +298,8 @@ public class GameView extends JFrame {
 		String name;
 		JLabel lblHand; // 남은 카드 수
 		JLabel lblPull; // 룰렛을 당긴 횟수
-		JLabel lblState; // 생존, 안전, 탈락, 끊김
+		JLabel lblState; // 생존, 안전, 탈락, 연결 끊김
+		boolean out = false; // 탈락하거나 나갔는지
 
 		PlayerBox(String name) {
 			this.name = name;
@@ -318,6 +328,19 @@ public class GameView extends JFrame {
 			lblState.setFont(FONT_BOLD);
 			lblState.setBounds(8, 69, 135, 20);
 			add(lblState);
+		}
+
+		void setState(String text, Color color) {
+			lblState.setText(text);
+			lblState.setForeground(color);
+		}
+
+		// 지금 차례인 사람이면 두꺼운 테두리로 표시한다
+		void setTurn(boolean turn) {
+			if (turn)
+				setBorder(BorderFactory.createLineBorder(COLOR_TURN, 4));
+			else
+				setBorder(BorderFactory.createLineBorder(COLOR_LINE));
 		}
 	}
 
@@ -413,6 +436,33 @@ public class GameView extends JFrame {
 			if (args.length >= 5)
 				reveal(args[1], args[2], args[3], args[4]);
 			break;
+		case Protocol.TIMER: // TIMER|남은초
+			if (args.length >= 2)
+				showTimer(Integer.parseInt(args[1]));
+			break;
+		case Protocol.TIMEOUT: // TIMEOUT|닉네임. 바로 뒤에 대신 낸 PLAYED가 온다
+			timedOut = true;
+			endTurn();
+			break;
+		case Protocol.SAFE: // SAFE|닉네임
+			if (args.length >= 2)
+				safe(args[1]);
+			break;
+		case Protocol.FORCE_CHECK: // FORCE_CHECK|닉네임. TURN 바로 뒤에 온다
+			if (args.length >= 2)
+				forceCheck(args[1]);
+			break;
+		case Protocol.PLAYER_OUT: // PLAYER_OUT|닉네임|사유
+			if (args.length >= 3)
+				playerOut(args[1], args[2]);
+			break;
+		case Protocol.ROUND_END: // ROUND_END|라운드번호
+			stopTurn();
+			showNotice("라운드가 끝났습니다. 잠시 뒤 다음 라운드를 시작합니다");
+			break;
+		case Protocol.GAME_OVER: // GAME_OVER|승자|사유|배신자 (결과 표시는 나중에 추가)
+			stopTurn();
+			break;
 		default:
 			break;
 		}
@@ -421,14 +471,18 @@ public class GameView extends JFrame {
 	private void roundStart(String roundNo, String tableCard) {
 		lblRound.setText("라운드 " + roundNo);
 		lblTableCard.setText(cardName(tableCard));
-		lblNotice.setText("라운드 " + roundNo + " 시작");
+		showNotice("라운드 " + roundNo + " 시작");
 		clearPile();
 		lblReveal.setText(" ");
 		for (int i = 0; i < MAX_PLAY; i++) {
 			lblFronts[i].setVisible(false);
 		}
 		for (int i = 0; i < boxes.size(); i++) {
-			boxes.get(i).lblHand.setText("남은 카드 " + HAND_SIZE);
+			PlayerBox box = boxes.get(i);
+			if (box.out) // 탈락하거나 나간 사람은 카드를 받지 않는다
+				continue;
+			box.lblHand.setText("남은 카드 " + HAND_SIZE);
+			box.setState("생존", Color.BLACK); // 지난 라운드의 안전 표시를 지운다
 		}
 	}
 
@@ -470,9 +524,10 @@ public class GameView extends JFrame {
 		canDoubt = doubt.equals(Protocol.YES);
 		showStatus(" ");
 		if (myTurn)
-			lblNotice.setText("내 차례입니다");
+			showNotice("내 차례입니다");
 		else
-			lblNotice.setText(name + "님의 차례입니다");
+			showNotice(name + "님의 차례입니다");
+		showTurnBox(name);
 		setButtons(myTurn);
 	}
 
@@ -480,7 +535,12 @@ public class GameView extends JFrame {
 	private void played(String name, int count, String remain) {
 		endTurn();
 		pileCount += count;
-		lblPile.setText(name + " " + count + "장 냄 (더미 " + pileCount + "장)");
+		lastPlayer = name;
+		String text = name + " " + count + "장 냄 (더미 " + pileCount + "장)";
+		if (timedOut)
+			text += " · 시간 초과";
+		timedOut = false;
+		lblPile.setText(text);
 		for (int i = 0; i < MAX_PLAY; i++) {
 			lblBacks[i].setVisible(i < count);
 		}
@@ -514,6 +574,70 @@ public class GameView extends JFrame {
 		clearPile();
 	}
 
+	private void showTimer(int remain) {
+		lblTimer.setText(String.valueOf(remain));
+		if (remain <= HURRY_SECONDS)
+			lblTimer.setForeground(COLOR_DEAD);
+		else
+			lblTimer.setForeground(Color.BLACK);
+	}
+
+	private void safe(String name) {
+		PlayerBox box = findBox(name);
+		if (box != null)
+			box.setState("안전", COLOR_SAFE);
+	}
+
+	private void forceCheck(String name) {
+		if (myTurn && canDoubt)
+			showNotice("강제 검사: 의심하거나 카드를 내세요. 내면 바로 공개됩니다");
+		else if (myTurn)
+			showNotice("강제 검사: 카드를 내면 바로 공개됩니다");
+		else
+			showNotice(name + "님의 차례입니다 (강제 검사: 내면 바로 공개)");
+	}
+
+	// 룰렛 탈락과 연결 끊김을 다르게 표시한다
+	private void playerOut(String name, String reason) {
+		PlayerBox box = findBox(name);
+		if (box != null) {
+			box.out = true;
+			box.lblHand.setText("남은 카드 0");
+			box.setBackground(COLOR_OUT_BOX);
+			box.setTurn(false);
+			if (reason.equals(Protocol.OUT_ROULETTE))
+				box.setState("탈락 (룰렛)", COLOR_DEAD);
+			else
+				box.setState("나감 (연결 끊김)", COLOR_LEFT);
+		}
+		if (name.equals(lastPlayer)) { // 직전에 낸 사람이 빠지면 더미를 비우므로 의심할 수 없다 (rules.md 7장)
+			clearPile();
+			canDoubt = false;
+			btnDoubt.setEnabled(false);
+		}
+		if (name.equals(userName)) { // 내가 탈락: 손패를 치우고 게임이 끝날 때까지 관전한다
+			watching = true;
+			endTurn();
+			setHand(Protocol.EMPTY);
+			showNotice("탈락했습니다");
+		}
+	}
+
+	// 차례인 사람 칸만 강조한다. 아무도 없으면 ""
+	private void showTurnBox(String name) {
+		for (int i = 0; i < boxes.size(); i++) {
+			boxes.get(i).setTurn(boxes.get(i).name.equals(name));
+		}
+	}
+
+	// 라운드나 게임이 끝나 아무의 차례도 아닐 때
+	private void stopTurn() {
+		endTurn();
+		showTurnBox("");
+		lblTimer.setText("-");
+		lblTimer.setForeground(Color.BLACK);
+	}
+
 	// 이번 턴이 끝났으므로 다음 TURN이 올 때까지 버튼을 끈다
 	private void endTurn() {
 		myTurn = false;
@@ -522,6 +646,7 @@ public class GameView extends JFrame {
 
 	private void clearPile() {
 		pileCount = 0;
+		lastPlayer = "";
 		lblPile.setText("낸 카드 없음");
 		for (int i = 0; i < MAX_PLAY; i++) {
 			lblBacks[i].setVisible(false);
@@ -533,6 +658,12 @@ public class GameView extends JFrame {
 		showStatus(reason);
 		if (myTurn)
 			setButtons(true);
+	}
+
+	private void showNotice(String msg) {
+		if (watching)
+			msg = "[관전 중] " + msg;
+		lblNotice.setText(msg);
 	}
 
 	private void showStatus(String msg) {
