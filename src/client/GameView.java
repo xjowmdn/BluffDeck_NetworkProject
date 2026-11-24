@@ -62,6 +62,8 @@ public class GameView extends JFrame {
 	private JLabel[] lblBacks = new JLabel[MAX_PLAY]; // 방금 낸 카드 (뒷면)
 	private JLabel lblReveal; // 마지막 판정. 다음 판정이나 새 라운드까지 남겨 둔다
 	private JLabel[] lblFronts = new JLabel[MAX_PLAY]; // 마지막 판정에서 뒤집힌 카드
+	private JLabel lblRoulette; // 마지막 룰렛: 누가 당겼는지. 다음 룰렛까지 남겨 둔다
+	private JLabel lblRouletteResult; // 마지막 룰렛: 결과와 당긴 횟수
 	private JLabel lblTimer;
 	private JLabel lblDirection;
 
@@ -88,6 +90,7 @@ public class GameView extends JFrame {
 	private int pileCount = 0; // 더미에 쌓인 장수
 	private String lastPlayer = ""; // 직전에 카드를 낸 사람
 	private boolean timedOut = false; // 이번에 낸 카드가 시간 초과로 대신 낸 것인지
+	private boolean forward = true; // 턴 방향. 새 게임마다 GameView를 새로 만들므로 처음 방향에서 시작한다
 	private boolean watching = false; // 탈락해서 관전 중인지
 	private String turnNo = "0"; // 요청에 붙여 보낼 턴 번호
 	private boolean myTurn = false;
@@ -180,6 +183,16 @@ public class GameView extends JFrame {
 		lblReveal.setHorizontalAlignment(SwingConstants.CENTER);
 		lblReveal.setBounds(155, 84, 360, 24);
 		table.add(lblReveal);
+
+		lblRoulette = new JLabel(" ");
+		lblRoulette.setFont(FONT_BOLD);
+		lblRoulette.setBounds(15, 114, 225, 20);
+		table.add(lblRoulette);
+
+		lblRouletteResult = new JLabel(" ");
+		lblRouletteResult.setFont(FONT_BOLD);
+		lblRouletteResult.setBounds(15, 136, 225, 20);
+		table.add(lblRouletteResult);
 
 		for (int i = 0; i < MAX_PLAY; i++) {
 			lblBacks[i] = makeCardLabel(245 + i * 62, 34);
@@ -452,6 +465,18 @@ public class GameView extends JFrame {
 			if (args.length >= 2)
 				forceCheck(args[1]);
 			break;
+		case Protocol.ROULETTE: // ROULETTE|닉네임|결과|당긴횟수
+			if (args.length >= 4)
+				roulette(args[1], args[2], args[3]);
+			break;
+		case Protocol.ITEM: // ITEM|아이템. 라운드마다 본인에게만 온다
+			if (args.length >= 2)
+				lblItem.setText("아이템: " + itemName(args[1]));
+			break;
+		case Protocol.ITEM_USED: // ITEM_USED|닉네임|아이템
+			if (args.length >= 3)
+				itemUsed(args[1], args[2]);
+			break;
 		case Protocol.PLAYER_OUT: // PLAYER_OUT|닉네임|사유
 			if (args.length >= 3)
 				playerOut(args[1], args[2]);
@@ -473,6 +498,7 @@ public class GameView extends JFrame {
 		lblTableCard.setText(cardName(tableCard));
 		showNotice("라운드 " + roundNo + " 시작");
 		clearPile();
+		clearItem(); // 지난 라운드의 아이템은 없어진다. 새 아이템은 ITEM으로 온다
 		lblReveal.setText(" ");
 		for (int i = 0; i < MAX_PLAY; i++) {
 			lblFronts[i].setVisible(false);
@@ -597,6 +623,40 @@ public class GameView extends JFrame {
 			showNotice(name + "님의 차례입니다 (강제 검사: 내면 바로 공개)");
 	}
 
+	// 룰렛 결과. 바로 뒤에 ROUND_END 안내가 오므로 안내 문구 대신 테이블 왼쪽 아래에 남긴다
+	private void roulette(String name, String result, String count) {
+		lblRoulette.setText("룰렛: " + name);
+		if (result.equals(Protocol.DEAD)) {
+			lblRouletteResult.setText("탕! 탈락 (" + count + "회째)");
+			lblRouletteResult.setForeground(COLOR_DEAD);
+		} else {
+			lblRouletteResult.setText("찰칵, 생존 (" + count + "회째)");
+			lblRouletteResult.setForeground(COLOR_SAFE);
+		}
+		PlayerBox box = findBox(name);
+		if (box != null)
+			box.lblPull.setText("룰렛 " + count + "회");
+	}
+
+	// 누가 아이템을 썼다. 화면에 남는 효과(방향, 당긴 횟수)를 반영한다
+	private void itemUsed(String name, String kind) {
+		if (kind.equals(Protocol.REVERSE)) {
+			forward = !forward;
+			if (forward)
+				lblDirection.setText("턴 방향 →");
+			else
+				lblDirection.setText("턴 방향 ←");
+		} else if (kind.equals(Protocol.RELOAD)) {
+			PlayerBox box = findBox(name);
+			if (box != null)
+				box.lblPull.setText("룰렛 0회"); // 재장전하면 당긴 횟수도 처음부터 센다 (rules.md 5장)
+		}
+	}
+
+	private void clearItem() {
+		lblItem.setText("아이템: 없음");
+	}
+
 	// 룰렛 탈락과 연결 끊김을 다르게 표시한다
 	private void playerOut(String name, String reason) {
 		PlayerBox box = findBox(name);
@@ -619,6 +679,7 @@ public class GameView extends JFrame {
 			watching = true;
 			endTurn();
 			setHand(Protocol.EMPTY);
+			clearItem();
 			showNotice("탈락했습니다");
 		}
 	}
@@ -703,6 +764,19 @@ public class GameView extends JFrame {
 			return "동화";
 		case Protocol.WILD:
 			return "와일드";
+		}
+		return code;
+	}
+
+	// 아이템 코드를 화면에 보일 이름으로 바꾼다 (rules.md 5장)
+	private String itemName(String code) {
+		switch (code) {
+		case Protocol.PEEK:
+			return "엿보기";
+		case Protocol.REVERSE:
+			return "역회전";
+		case Protocol.RELOAD:
+			return "재장전";
 		}
 		return code;
 	}
