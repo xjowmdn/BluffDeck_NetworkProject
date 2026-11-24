@@ -105,15 +105,20 @@ public class WaitingRoomView extends JFrame {
 			} else if (e.getSource() == btnStart) {
 				network.send(Protocol.GAME_START);
 			} else if (e.getSource() == btnLeave) {
-				// 서버에 알리고 로비로 돌아간다. 서버가 로비 사람들에게 새 방 목록을 보내 준다.
-				network.send(Protocol.ROOM_LEAVE);
-				network.setWaitingRoomView(null);
-				lobby.setLocation(getLocation());
-				lobby.showStatus("방에서 나왔습니다");
-				lobby.setVisible(true);
-				dispose();
+				leaveRoom();
 			}
 		}
+	}
+
+	// 방 나가기. 결과 화면의 나가기 버튼도 부를 수 있게 따로 뺐다 (송민근 수정)
+	public void leaveRoom() {
+		// 서버에 알리고 로비로 돌아간다. 서버가 로비 사람들에게 새 방 목록을 보내 준다.
+		network.send(Protocol.ROOM_LEAVE);
+		network.setWaitingRoomView(null);
+		lobby.setLocation(getLocation());
+		lobby.showStatus("방에서 나왔습니다");
+		lobby.setVisible(true);
+		dispose();
 	}
 
 	// ROOM_INFO|방장|배신자모드|닉1,닉2,...

@@ -30,6 +30,7 @@ public class GameView extends JFrame {
 
 	private static final int HAND_SIZE = 5; // 손패 칸 수 (rules.md 1장)
 	private static final int HURRY_SECONDS = 5; // 남은 시간이 이 이하면 빨간색으로 보여 준다
+	private static final String[] ITEM_KINDS = { Protocol.PEEK, Protocol.REVERSE, Protocol.RELOAD };
 	private static final int MAX_PLAY = 3; // 한 번에 낼 수 있는 최대 장수 (rules.md 2.2)
 
 	// 색과 글꼴 (공용 클래스가 정해지기 전까지 여기에 둔다)
@@ -49,7 +50,6 @@ public class GameView extends JFrame {
 	private static final Color COLOR_BRONZE = new Color(224, 170, 120);
 	private static final Color COLOR_WILD = new Color(206, 178, 236);
 	private static final Font FONT_TITLE = new Font("Dialog", Font.BOLD, 18);
-	private static final Font FONT_RESULT = new Font("Dialog", Font.BOLD, 26); // 게임 결과의 승자
 	private static final Font FONT_BOLD = new Font("Dialog", Font.BOLD, 13);
 	private static final Font FONT_NORMAL = new Font("Dialog", Font.PLAIN, 12);
 
@@ -57,6 +57,7 @@ public class GameView extends JFrame {
 	private Vector<PlayerBox> boxes = new Vector<PlayerBox>(); // 처음 턴 순서대로 (나 포함)
 
 	// 테이블
+	private JPanel table;
 	private JLabel lblRound;
 	private JLabel lblTableCard;
 	private JLabel lblPile; // 누가 몇 장 냈는지, 더미가 몇 장인지
@@ -78,11 +79,7 @@ public class GameView extends JFrame {
 	private JLabel lblItem;
 	private JButton btnItem;
 
-	// 게임 결과. 게임이 끝나면 손패 자리에 보여 준다
-	private JPanel resultPanel;
-	private JLabel lblWinner;
-	private JLabel lblReason; // 사유와 배신자
-	private JButton btnRoom; // 대기실로
+	private ResultView resultView; // 게임 결과. 게임이 끝나면 테이블과 손패 자리에 보여 준다
 
 	private DefaultListModel<String> recordModel = new DefaultListModel<String>(); // 라운드 기록
 	private JList<String> recordList;
@@ -99,6 +96,7 @@ public class GameView extends JFrame {
 	private String lastPlayer = ""; // 직전에 카드를 낸 사람
 	private boolean timedOut = false; // 이번에 낸 카드가 시간 초과로 대신 낸 것인지
 	private boolean forward = true; // 턴 방향. 새 게임마다 GameView를 새로 만들므로 처음 방향에서 시작한다
+	private Vector<PlayerBox> outBoxes = new Vector<PlayerBox>(); // PLAYER_OUT이 온 순서. 순위를 매길 때 거꾸로 쓴다
 	private boolean gameOver = false; // 게임이 끝나 결과를 보는 중인지 (X 버튼의 동작이 달라진다)
 	private boolean watching = false; // 탈락해서 관전 중인지
 	private String turnNo = "0"; // 요청에 붙여 보낼 턴 번호
@@ -128,7 +126,11 @@ public class GameView extends JFrame {
 		makeTable();
 		makeHand();
 		makeSide();
-		makeResult();
+
+		resultView = new ResultView(this); // GAME_OVER를 받을 때까지 숨겨 둔다
+		resultView.setBounds(10, 112, 670, 343);
+		resultView.setVisible(false);
+		contentPane.add(resultView);
 
 		// 게임 중에 X 버튼으로 창을 닫으면 서버에 LOGOUT을 보낸다 (서버가 탈락 처리)
 		// 게임이 끝난 뒤에는 대기실로 버튼과 똑같이 대기실로 돌아간다
@@ -168,7 +170,7 @@ public class GameView extends JFrame {
 
 	// 가운데 테이블과 안내 문구
 	private void makeTable() {
-		JPanel table = new JPanel();
+		table = new JPanel();
 		table.setLayout(null);
 		table.setBackground(COLOR_TABLE);
 		table.setBorder(BorderFactory.createLineBorder(COLOR_LINE));
@@ -324,39 +326,6 @@ public class GameView extends JFrame {
 		contentPane.add(chatPanel);
 	}
 
-	// 게임 결과와 대기실로 버튼. GAME_OVER를 받을 때까지 숨겨 둔다
-	private void makeResult() {
-		resultPanel = new JPanel();
-		resultPanel.setLayout(null);
-		resultPanel.setBackground(COLOR_BOX);
-		resultPanel.setBorder(BorderFactory.createLineBorder(COLOR_LINE));
-		resultPanel.setBounds(170, 310, 384, 145);
-		resultPanel.setVisible(false);
-		contentPane.add(resultPanel);
-
-		lblWinner = new JLabel("");
-		lblWinner.setFont(FONT_RESULT);
-		lblWinner.setHorizontalAlignment(SwingConstants.CENTER);
-		lblWinner.setBounds(5, 12, 374, 38);
-		resultPanel.add(lblWinner);
-
-		lblReason = new JLabel("");
-		lblReason.setFont(FONT_TITLE);
-		lblReason.setHorizontalAlignment(SwingConstants.CENTER);
-		lblReason.setBounds(5, 55, 374, 28);
-		resultPanel.add(lblReason);
-
-		btnRoom = new JButton("대기실로");
-		btnRoom.setBounds(127, 97, 130, 36);
-		btnRoom.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				backToRoom();
-			}
-		});
-		resultPanel.add(btnRoom);
-	}
-
 	// 플레이어 한 명의 칸
 	class PlayerBox extends JPanel {
 		private static final long serialVersionUID = 1L;
@@ -365,6 +334,10 @@ public class GameView extends JFrame {
 		JLabel lblPull; // 룰렛을 당긴 횟수
 		JLabel lblState; // 생존, 안전, 탈락, 연결 끊김
 		boolean out = false; // 탈락하거나 나갔는지
+		String result = "생존"; // 결과 화면에 적을 사유
+		// 결과 화면용 기록. 재장전하면 ROULETTE의 당긴횟수가 0부터 다시 세므로 받은 메시지 수를 따로 센다
+		int pullTotal = 0;
+		int[] itemCounts = new int[ITEM_KINDS.length]; // ITEM_KINDS와 같은 순서
 
 		PlayerBox(String name) {
 			this.name = name;
@@ -728,13 +701,22 @@ public class GameView extends JFrame {
 			addRecord(name + " 룰렛 " + count + "회째: 생존");
 		}
 		PlayerBox box = findBox(name);
-		if (box != null)
+		if (box != null) {
 			box.lblPull.setText("룰렛 " + count + "회");
+			box.pullTotal++;
+		}
 	}
 
 	// 누가 아이템을 썼다. 안내하고, 화면에 남는 효과(방향, 당긴 횟수)를 반영한다
 	private void itemUsed(String name, String kind) {
 		addRecord(name + " " + itemName(kind) + " 사용");
+		PlayerBox box = findBox(name);
+		if (box != null) {
+			for (int i = 0; i < ITEM_KINDS.length; i++) {
+				if (ITEM_KINDS[i].equals(kind))
+					box.itemCounts[i]++;
+			}
+		}
 		if (kind.equals(Protocol.REVERSE)) {
 			forward = !forward;
 			if (forward)
@@ -742,7 +724,6 @@ public class GameView extends JFrame {
 			else
 				lblDirection.setText("턴 방향 ←");
 		} else if (kind.equals(Protocol.RELOAD)) {
-			PlayerBox box = findBox(name);
 			if (box != null)
 				box.lblPull.setText("룰렛 0회"); // 재장전하면 당긴 횟수도 처음부터 센다 (rules.md 5장)
 		}
@@ -776,7 +757,13 @@ public class GameView extends JFrame {
 			addRecord(name + " 나감 (연결 끊김)");
 		PlayerBox box = findBox(name);
 		if (box != null) {
+			if (box.out == false)
+				outBoxes.add(box);
 			box.out = true;
+			if (reason.equals(Protocol.OUT_ROULETTE))
+				box.result = "룰렛 탈락";
+			else
+				box.result = "연결 끊김";
 			box.lblHand.setText("남은 카드 0");
 			box.setBackground(COLOR_OUT_BOX);
 			box.setTurn(false);
@@ -814,38 +801,84 @@ public class GameView extends JFrame {
 		lblTimer.setForeground(Color.BLACK);
 	}
 
-	// 게임 종료. 라운드 기록과 테이블의 마지막 판정은 볼 수 있게 그대로 둔다
+	// 게임 종료. 테이블과 손패 자리를 치우고 결과를 보여 준다. 라운드 기록은 볼 수 있게 그대로 둔다
 	private void showResult(String winner, String reason, String traitor) {
 		gameOver = true;
 		watching = false; // 게임이 끝났으므로 안내 앞의 관전 표시를 뺀다
 		setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE); // X를 눌러도 프로그램을 끝내지 않는다
 		stopTurn();
 		showStatus(" ");
-		showNotice("게임이 끝났습니다");
-		setHand(Protocol.EMPTY); // 손패 자리에 결과를 보여 준다
-		lblPeek.setVisible(false);
+		setHand(Protocol.EMPTY);
 
-		if (winner.equals(Protocol.EMPTY))
-			lblWinner.setText("승자 없음");
-		else
-			lblWinner.setText("승자: " + winner);
-		String text = reason;
-		if (reason.equals(Protocol.WIN_LAST))
-			text = "마지막 생존";
-		else if (reason.equals(Protocol.WIN_TRAITOR))
-			text = "배신자 승리";
-		if (!traitor.equals(Protocol.EMPTY)) // 배신자 모드가 아니면 "-"
-			text += " · 배신자: " + traitor;
-		lblReason.setText(text);
-		resultPanel.setVisible(true);
+		// 겹친 자리의 것들은 다시 그려질 때 결과 위로 올라올 수 있어서 숨긴다
+		table.setVisible(false);
+		lblNotice.setVisible(false);
+		PlayerBox myBox = findBox(userName);
+		if (myBox != null)
+			myBox.setVisible(false);
+		lblPeek.setVisible(false);
+		btnPlay.setVisible(false);
+		btnDoubt.setVisible(false);
+		lblItem.setVisible(false);
+		btnItem.setVisible(false);
+
+		resultView.showResult(winner, reason, traitor, makeRows(winner));
+		resultView.setVisible(true);
+	}
+
+	// 순위대로 정렬한 결과 줄. 승자, (남아 있는 다른 사람), 늦게 빠진 사람 순서
+	private Vector<String[]> makeRows(String winner) {
+		Vector<PlayerBox> order = new Vector<PlayerBox>();
+		PlayerBox first = findBox(winner);
+		if (first != null)
+			order.add(first);
+		for (int i = 0; i < boxes.size(); i++) { // 배신자 승리처럼 승자 말고도 남아 있을 수 있다
+			if (boxes.get(i) != first && boxes.get(i).out == false)
+				order.add(boxes.get(i));
+		}
+		for (int i = outBoxes.size() - 1; i >= 0; i--) {
+			if (outBoxes.get(i) != first)
+				order.add(outBoxes.get(i));
+		}
+
+		Vector<String[]> rows = new Vector<String[]>();
+		for (int i = 0; i < order.size(); i++) {
+			PlayerBox box = order.get(i);
+			String[] row = { box.name, box.result, box.pullTotal + "회", itemText(box) };
+			rows.add(row);
+		}
+		return rows;
+	}
+
+	// 쓴 아이템을 "엿보기 2 · 재장전 1"처럼 적는다
+	private String itemText(PlayerBox box) {
+		String text = "";
+		for (int i = 0; i < ITEM_KINDS.length; i++) {
+			if (box.itemCounts[i] == 0)
+				continue;
+			if (text.length() > 0)
+				text += " · ";
+			text += itemName(ITEM_KINDS[i]) + " " + box.itemCounts[i];
+		}
+		if (text.length() == 0)
+			text = "없음";
+		return text;
 	}
 
 	// 숨겨 둔 대기실을 다시 보여 주고 이 창을 닫는다. 서버에 보낼 메시지는 없다
 	// 대기실의 참가자 정보는 숨겨져 있는 동안 받은 ROOM_INFO로 이미 최신이다
-	private void backToRoom() {
+	public void backToRoom() {
 		network.setGameView(null); // 이후의 ERROR는 대기실 상태 줄에 뜬다
 		waiting.setLocation(getLocation());
 		waiting.setVisible(true);
+		dispose();
+	}
+
+	// 결과 화면의 나가기: 방에서 나가 로비로 간다
+	public void leaveRoom() {
+		network.setGameView(null);
+		waiting.setLocation(getLocation()); // 로비가 대기실 위치에 뜨므로 이 창 자리로 맞춘다
+		waiting.leaveRoom();
 		dispose();
 	}
 
