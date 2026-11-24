@@ -116,6 +116,15 @@ public class CardTable {
 		return hand.size();
 	}
 
+	// 손패 중 랜덤 1장을 알려 준다 (엿보기 아이템). 손패에서 빼지는 않는다. 손패가 없으면 null
+	// 결과는 엿보기를 쓴 본인에게만 보내야 한다.
+	public String peekCard(String name) {
+		Vector<String> hand = hands.get(name);
+		if (hand == null || hand.size() == 0)
+			return null;
+		return hand.get(random.nextInt(hand.size()));
+	}
+
 	// 손패가 남아 있는 사람 수 (1명이면 강제 검사, 0명이면 라운드 종료)
 	public int countHolders() {
 		int count = 0;

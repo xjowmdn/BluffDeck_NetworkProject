@@ -186,15 +186,7 @@ public class GameEngine {
 			endRound();
 			return;
 		}
-		int n = players.size();
-		for (int i = 0; i < n; i++) {
-			// 역방향이면 음수가 될 수 있어서 n을 더한 뒤 다시 나머지를 구한다
-			int idx = ((from + i * direction) % n + n) % n;
-			if (table.getHandCount(players.get(idx).name) > 0) {
-				turnIdx = idx;
-				break;
-			}
-		}
+		turnIdx = findHolder(from);
 		turnNo++;
 		forceCheck = (holders == 1); // 손패를 가진 사람이 이 사람 1명뿐이면 강제 검사 (rules.md 2.5)
 		state = STATE_TURN;
@@ -210,6 +202,19 @@ public class GameEngine {
 		stopTimer();
 		timer = new TurnTimer(room, turnNo); // 스레드는 다시 start 할 수 없어서 턴마다 새로 만든다
 		timer.start();
+	}
+
+	// from 위치부터 지금 방향으로 손패가 남은 첫 번째 사람의 위치. 아무도 없으면 -1
+	// 턴을 줄 사람과 엿볼 사람을 같은 기준으로 찾으려고 따로 뺐다
+	private int findHolder(int from) {
+		int n = players.size();
+		for (int i = 0; i < n; i++) {
+			// 역방향이면 음수가 될 수 있어서 n을 더한 뒤 다시 나머지를 구한다
+			int idx = ((from + i * direction) % n + n) % n;
+			if (table.getHandCount(players.get(idx).name) > 0)
+				return idx;
+		}
+		return -1;
 	}
 
 	// 테이블에 카드가 있고, 그 카드를 낸 사람이 본인이 아닐 때만 의심할 수 있다 (rules.md 2.2)
@@ -277,6 +282,7 @@ public class GameEngine {
 			p.user.WriteOne(Protocol.ERROR + Protocol.SEP + "이번 라운드에는 이미 아이템을 썼습니다");
 			return;
 		}
+		String peekResult = null; // 엿보기일 때만 채워지고 쓴 본인에게만 보낸다
 		switch (kind) {
 		case Protocol.RELOAD:
 			p.roulette.reload(); // 새 실탄 위치는 서버만 가지므로 어떤 메시지에도 넣지 않는다
@@ -284,12 +290,20 @@ public class GameEngine {
 		case Protocol.REVERSE:
 			direction = -direction; // 2명일 때도 똑같이 뒤집는다 (화면의 방향 표시와 맞추기 위해)
 			break;
-		default: // 엿보기는 다음 단계에서 연결한다. 거절했으므로 쓴 것으로 치지 않는다
-			p.user.WriteOne(Protocol.ERROR + Protocol.SEP + "아직 지원하지 않는 아이템입니다");
-			return;
+		case Protocol.PEEK:
+			int targetIdx = findHolder(turnIdx + direction);
+			if (targetIdx == turnIdx) { // 한 바퀴 돌아 나에게 왔으면 손패를 가진 다른 사람이 없다. 쓴 것으로 치지 않는다
+				p.user.WriteOne(Protocol.ERROR + Protocol.SEP + "엿볼 사람이 없습니다");
+				return;
+			}
+			String target = players.get(targetIdx).name;
+			peekResult = Protocol.PEEK_RESULT + Protocol.SEP + target + Protocol.SEP + table.peekCard(target);
+			break;
 		}
 		p.item.use();
 		room.WriteAll(Protocol.ITEM_USED + Protocol.SEP + p.name + Protocol.SEP + kind); // 누가 무엇을 썼는지만 알린다
+		if (peekResult != null)
+			p.user.WriteOne(peekResult); // 엿본 카드는 본인에게만
 	}
 
 	// 룰렛 당기기. 실탄 위치는 보내지 않고 결과와 당긴 횟수만 보낸다 (rules.md 3장)

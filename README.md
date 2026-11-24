@@ -46,7 +46,7 @@ src/
             Deck(카드 20장), CardTable(분배·내기 검사·판정, 소켓 없음),
             CardTableTest(CardTable 단독 테스트)                     ← 있음
             GameEngine(턴·라운드 진행, 룰렛·탈락, 연결 끊김)          ← 있음
-            Item(라운드마다 받는 아이템 1개. 재장전·역회전 동작)      ← 있음
+            Item(라운드마다 받는 아이템 1개. 효과는 GameEngine)        ← 있음
   client/   ClientMain(접속 화면), NetworkClient(서버 연결·수신 스레드),
             LobbyView(로비), WaitingRoomView(대기실)                  ← 있음
             GameView, ResultView                                     ← 예정
@@ -93,6 +93,7 @@ docs/       계획서, rules.md, protocol.md
 | 강제 검사 | `play()` 후 `revealMessage(null)` 전송, 판정은 `DOUBT`와 같음 |
 | 시간 초과 | `autoPlay(닉네임)` 후 `PLAY`와 같이 전송 |
 | 탈락·나감 | `removePlayer(닉네임)` |
+| 엿보기 | `peekCard(닉네임)`의 카드 1장을 쓴 본인에게만 `PEEK_RESULT`로 전송 |
 | 강제 검사·라운드 종료 판단 | `countHolders()`, `getHandCount(닉네임)` |
 
 ## 작업 규칙
