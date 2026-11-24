@@ -23,6 +23,7 @@ public class GameEngine {
 		UserService user; // 본인에게만 보낼 때(손패) 쓴다
 		String name;
 		Roulette roulette = new Roulette(); // 게임 시작 때 한 번 만들고 라운드가 바뀌어도 그대로 쓴다 (rules.md 3장)
+		Item item; // 이번 라운드에 받은 아이템. 라운드마다 새로 받는다 (rules.md 5장)
 
 		Player(UserService user) {
 			this.user = user;
@@ -162,7 +163,17 @@ public class GameEngine {
 			Player p = players.get(i);
 			p.user.WriteOne(table.handMessage(p.name)); // 손패는 본인에게만
 		}
+		giveItems();
 		startTurn(startIdx);
+	}
+
+	// 살아 있는 사람마다 아이템 1개를 새로 준다. 안 쓴 지난 아이템은 여기서 사라진다 (rules.md 5장)
+	private void giveItems() {
+		for (int i = 0; i < players.size(); i++) {
+			Player p = players.get(i);
+			p.item = new Item(players.size());
+			p.user.WriteOne(Protocol.ITEM + Protocol.SEP + p.item.getKind()); // 무엇을 받았는지는 본인에게만
+		}
 	}
 
 	// from 위치부터 차례로 보면서 손패가 남은 사람에게 턴을 준다
