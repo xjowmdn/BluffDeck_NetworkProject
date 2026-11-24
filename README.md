@@ -20,7 +20,7 @@
 
 1. 서버 실행: `server.BluffServer` 실행 → 포트 `30000` 확인 후 `Server Start` 클릭. 접속이 오면 로그창에 `새 접속: IP:포트`가, 메시지를 주고받으면 `[받음]` `[보냄]` 줄이 찍힙니다.
 2. 클라이언트 실행: `client.ClientMain` 실행 → 닉네임과 서버 IP(같은 PC면 `127.0.0.1`) 입력 후 `접속` 클릭(또는 Enter). 결과는 버튼 아래 줄에 표시됩니다.
-   - 접속하면 로비 → 방 만들기·입장 → 대기실까지 됩니다. 방장이 게임 시작을 누르면 서버에서 게임이 진행됩니다(라운드·턴·타이머·룰렛). 게임 화면(GameView)은 아직 없어서 진행 메시지는 서버 로그창에서 확인합니다.
+   - 접속하면 로비 → 방 만들기·입장 → 대기실까지 됩니다. 방장이 게임 시작을 누르면 게임 화면(GameView)이 열립니다. 게임 화면은 만드는 중이라 배치와 라운드 시작만 보이고, 나머지 진행 메시지는 서버 로그창에서 확인합니다.
 3. 한 PC에서 테스트할 때는 클라이언트를 여러 개 실행합니다.
 
 ## Eclipse에서 가져오기
@@ -49,7 +49,8 @@ src/
             Item(라운드마다 받는 아이템 1개. 효과는 GameEngine)        ← 있음
   client/   ClientMain(접속 화면), NetworkClient(서버 연결·수신 스레드),
             LobbyView(로비), WaitingRoomView(대기실)                  ← 있음
-            GameView, ResultView                                     ← 예정
+            GameView(게임 화면. 배치와 메시지 연결까지)                ← 만드는 중
+            ResultView                                               ← 예정
 images/     카드·테이블·아이템·룰렛 이미지                            ← 예정
 docs/       계획서, rules.md, protocol.md
 .project, .classpath, .settings/   Eclipse 프로젝트 설정 (같이 올림)

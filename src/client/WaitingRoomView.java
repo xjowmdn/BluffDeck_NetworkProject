@@ -143,12 +143,13 @@ public class WaitingRoomView extends JFrame {
 			showStatus("방장(" + host + ")이 게임을 시작할 때까지 기다려 주세요");
 	}
 
-	// GAME_STARTED|닉1,닉2,...
+	// GAME_STARTED|닉1,닉2,... : 게임 화면을 연다 (송민근 수정)
 	public void gameStarted(String names) {
-		// TODO 12주차: 게임 화면(GameView)을 열고 이 창은 숨긴다
-		chkTraitor.setEnabled(false);
-		btnStart.setEnabled(false);
-		showStatus("게임이 시작되었습니다. 순서: " + names.replace(Protocol.LIST_SEP, " → ") + "  (게임 화면은 12주차에 연결)");
+		GameView gameView = new GameView(network, this, userName, names);
+		gameView.setLocation(getLocation()); // 같은 자리에 뜨게 한다
+		network.setGameView(gameView); // 다음 메시지(ROUND_START)부터 게임 화면이 받는다
+		gameView.setVisible(true);
+		setVisible(false); // 게임이 끝나면 다시 보여 준다
 	}
 
 	public void showStatus(String msg) {

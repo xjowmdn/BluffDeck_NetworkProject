@@ -21,6 +21,7 @@ public class NetworkClient {
 	private ClientMain clientMain; // 접속 화면 (LOGIN 결과를 알려 줄 곳)
 	private LobbyView lobbyView = null; // 로그인 후에 생긴다
 	private WaitingRoomView waitingRoomView = null; // 방에 들어가 있을 때만 있다
+	private GameView gameView = null; // 게임 중일 때만 있다 (송민근 추가)
 	// 내가 일부러 연결을 닫았는지 (LOGOUT, LOGIN_FAIL). 끊김 메시지를 띄울지 판단할 때 사용
 	// close()는 화면 스레드에서, 읽기는 수신 스레드에서 하므로 volatile로 바뀐 값이 바로 보이게 한다 (강의자료 07)
 	private volatile boolean closed = false;
@@ -36,6 +37,11 @@ public class NetworkClient {
 
 	public void setWaitingRoomView(WaitingRoomView waitingRoomView) {
 		this.waitingRoomView = waitingRoomView;
+	}
+
+	// 송민근 추가
+	public void setGameView(GameView gameView) {
+		this.gameView = gameView;
 	}
 
 	// 창을 닫을 때: 서버에 LOGOUT을 보내고 연결을 닫는다
@@ -171,18 +177,44 @@ public class NetworkClient {
 				waitingRoomView.setInfo(args[1], args[2], args[3]);
 			break;
 		case Protocol.GAME_STARTED: // GAME_STARTED|닉1,닉2,...
+			if (gameView != null) { // 지난 게임의 결과를 보던 중에 새 게임이 시작된 경우
+				gameView.dispose();
+				gameView = null;
+			}
 			if (waitingRoomView != null)
 				waitingRoomView.gameStarted(rest);
 			break;
+
+		// ---------- 게임: GameView가 명령어를 보고 나눠서 처리한다 (송민근 추가) ----------
+		case Protocol.ROUND_START:
+		case Protocol.HAND:
+		case Protocol.PLAYED:
+		case Protocol.REVEAL:
+		case Protocol.TURN:
+		case Protocol.TIMER:
+		case Protocol.TIMEOUT:
+		case Protocol.SAFE:
+		case Protocol.FORCE_CHECK:
+		case Protocol.ROUND_END:
+		case Protocol.ROULETTE:
+		case Protocol.PLAYER_OUT:
+		case Protocol.GAME_OVER:
+		case Protocol.ITEM:
+		case Protocol.ITEM_USED:
+		case Protocol.PEEK_RESULT:
+			if (gameView != null)
+				gameView.receive(args);
+			break;
 		default:
-			// 게임 메시지는 12주차에 case를 추가한다
 			break;
 		}
 	}
 
 	// ERROR는 지금 보고 있는 화면의 상태 줄에 띄운다
 	private void showError(String reason) {
-		if (waitingRoomView != null)
+		if (gameView != null)
+			gameView.showError(reason);
+		else if (waitingRoomView != null)
 			waitingRoomView.showStatus(reason);
 		else if (lobbyView != null)
 			lobbyView.showStatus(reason);
@@ -190,12 +222,15 @@ public class NetworkClient {
 			clientMain.showStatus(reason);
 	}
 
-	// 연결이 끊겼을 때 로비·대기실 창을 닫는다
+	// 연결이 끊겼을 때 로비·대기실·게임 창을 닫는다
 	private void closeViews() {
+		if (gameView != null)
+			gameView.dispose();
 		if (waitingRoomView != null)
 			waitingRoomView.dispose();
 		if (lobbyView != null)
 			lobbyView.dispose();
+		gameView = null;
 		waitingRoomView = null;
 		lobbyView = null;
 	}
