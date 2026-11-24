@@ -49,6 +49,7 @@ public class GameView extends JFrame {
 	private static final Color COLOR_BRONZE = new Color(224, 170, 120);
 	private static final Color COLOR_WILD = new Color(206, 178, 236);
 	private static final Font FONT_TITLE = new Font("Dialog", Font.BOLD, 18);
+	private static final Font FONT_RESULT = new Font("Dialog", Font.BOLD, 26); // 게임 결과의 승자
 	private static final Font FONT_BOLD = new Font("Dialog", Font.BOLD, 13);
 	private static final Font FONT_NORMAL = new Font("Dialog", Font.PLAIN, 12);
 
@@ -77,6 +78,12 @@ public class GameView extends JFrame {
 	private JLabel lblItem;
 	private JButton btnItem;
 
+	// 게임 결과. 게임이 끝나면 손패 자리에 보여 준다
+	private JPanel resultPanel;
+	private JLabel lblWinner;
+	private JLabel lblReason; // 사유와 배신자
+	private JButton btnRoom; // 대기실로
+
 	private DefaultListModel<String> recordModel = new DefaultListModel<String>(); // 라운드 기록
 	private JList<String> recordList;
 	private JLabel lblStatus; // ERROR 사유
@@ -92,6 +99,7 @@ public class GameView extends JFrame {
 	private String lastPlayer = ""; // 직전에 카드를 낸 사람
 	private boolean timedOut = false; // 이번에 낸 카드가 시간 초과로 대신 낸 것인지
 	private boolean forward = true; // 턴 방향. 새 게임마다 GameView를 새로 만들므로 처음 방향에서 시작한다
+	private boolean gameOver = false; // 게임이 끝나 결과를 보는 중인지 (X 버튼의 동작이 달라진다)
 	private boolean watching = false; // 탈락해서 관전 중인지
 	private String turnNo = "0"; // 요청에 붙여 보낼 턴 번호
 	private String requestTurnNo = ""; // 마지막으로 요청을 보낸 턴 번호. 그 턴이 아직 이어지는지 확인할 때 쓴다
@@ -120,12 +128,17 @@ public class GameView extends JFrame {
 		makeTable();
 		makeHand();
 		makeSide();
+		makeResult();
 
-		// X 버튼으로 창을 닫으면 서버에 LOGOUT을 보낸다 (게임 중이면 서버가 탈락 처리)
+		// 게임 중에 X 버튼으로 창을 닫으면 서버에 LOGOUT을 보낸다 (서버가 탈락 처리)
+		// 게임이 끝난 뒤에는 대기실로 버튼과 똑같이 대기실로 돌아간다
 		addWindowListener(new WindowAdapter() {
 			@Override
 			public void windowClosing(WindowEvent e) {
-				GameView.this.network.logout();
+				if (gameOver)
+					backToRoom();
+				else
+					GameView.this.network.logout();
 			}
 		});
 	}
@@ -309,6 +322,39 @@ public class GameView extends JFrame {
 		chatPanel.setBorder(BorderFactory.createTitledBorder("채팅"));
 		chatPanel.setBounds(695, 310, 235, 178);
 		contentPane.add(chatPanel);
+	}
+
+	// 게임 결과와 대기실로 버튼. GAME_OVER를 받을 때까지 숨겨 둔다
+	private void makeResult() {
+		resultPanel = new JPanel();
+		resultPanel.setLayout(null);
+		resultPanel.setBackground(COLOR_BOX);
+		resultPanel.setBorder(BorderFactory.createLineBorder(COLOR_LINE));
+		resultPanel.setBounds(170, 310, 384, 145);
+		resultPanel.setVisible(false);
+		contentPane.add(resultPanel);
+
+		lblWinner = new JLabel("");
+		lblWinner.setFont(FONT_RESULT);
+		lblWinner.setHorizontalAlignment(SwingConstants.CENTER);
+		lblWinner.setBounds(5, 12, 374, 38);
+		resultPanel.add(lblWinner);
+
+		lblReason = new JLabel("");
+		lblReason.setFont(FONT_TITLE);
+		lblReason.setHorizontalAlignment(SwingConstants.CENTER);
+		lblReason.setBounds(5, 55, 374, 28);
+		resultPanel.add(lblReason);
+
+		btnRoom = new JButton("대기실로");
+		btnRoom.setBounds(127, 97, 130, 36);
+		btnRoom.addActionListener(new ActionListener() {
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				backToRoom();
+			}
+		});
+		resultPanel.add(btnRoom);
 	}
 
 	// 플레이어 한 명의 칸
@@ -508,8 +554,9 @@ public class GameView extends JFrame {
 			stopTurn();
 			showNotice("라운드가 끝났습니다. 잠시 뒤 다음 라운드를 시작합니다");
 			break;
-		case Protocol.GAME_OVER: // GAME_OVER|승자|사유|배신자 (결과 표시는 나중에 추가)
-			stopTurn();
+		case Protocol.GAME_OVER: // GAME_OVER|승자|사유|배신자
+			if (args.length >= 4)
+				showResult(args[1], args[2], args[3]);
 			break;
 		default:
 			break;
@@ -765,6 +812,41 @@ public class GameView extends JFrame {
 		showTurnBox("");
 		lblTimer.setText("-");
 		lblTimer.setForeground(Color.BLACK);
+	}
+
+	// 게임 종료. 라운드 기록과 테이블의 마지막 판정은 볼 수 있게 그대로 둔다
+	private void showResult(String winner, String reason, String traitor) {
+		gameOver = true;
+		watching = false; // 게임이 끝났으므로 안내 앞의 관전 표시를 뺀다
+		setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE); // X를 눌러도 프로그램을 끝내지 않는다
+		stopTurn();
+		showStatus(" ");
+		showNotice("게임이 끝났습니다");
+		setHand(Protocol.EMPTY); // 손패 자리에 결과를 보여 준다
+		lblPeek.setVisible(false);
+
+		if (winner.equals(Protocol.EMPTY))
+			lblWinner.setText("승자 없음");
+		else
+			lblWinner.setText("승자: " + winner);
+		String text = reason;
+		if (reason.equals(Protocol.WIN_LAST))
+			text = "마지막 생존";
+		else if (reason.equals(Protocol.WIN_TRAITOR))
+			text = "배신자 승리";
+		if (!traitor.equals(Protocol.EMPTY)) // 배신자 모드가 아니면 "-"
+			text += " · 배신자: " + traitor;
+		lblReason.setText(text);
+		resultPanel.setVisible(true);
+	}
+
+	// 숨겨 둔 대기실을 다시 보여 주고 이 창을 닫는다. 서버에 보낼 메시지는 없다
+	// 대기실의 참가자 정보는 숨겨져 있는 동안 받은 ROOM_INFO로 이미 최신이다
+	private void backToRoom() {
+		network.setGameView(null); // 이후의 ERROR는 대기실 상태 줄에 뜬다
+		waiting.setLocation(getLocation());
+		waiting.setVisible(true);
+		dispose();
 	}
 
 	// 이번 턴이 끝났으므로 다음 TURN이 올 때까지 버튼을 끈다
