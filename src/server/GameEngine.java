@@ -65,10 +65,6 @@ public class GameEngine {
 
 	// PLAY, DOUBT, USE_ITEM 처리. args[1]은 턴 번호
 	public void handle(UserService user, String[] args) {
-		if (args[0].equals(Protocol.USE_ITEM)) { // 아이템은 13주차에 연결
-			user.WriteOne(Protocol.ERROR + Protocol.SEP + "아이템은 아직 지원하지 않습니다");
-			return;
-		}
 		if (args.length < 2)
 			return;
 		int no;
@@ -101,6 +97,12 @@ public class GameEngine {
 			break;
 		case Protocol.DOUBT:
 			doubt(p);
+			break;
+		case Protocol.USE_ITEM:
+			String kind = "";
+			if (args.length >= 3)
+				kind = args[2];
+			useItem(p, kind);
 			break;
 		}
 	}
@@ -261,6 +263,28 @@ public class GameEngine {
 			return;
 		}
 		startTurn(startIdx); // 룰렛을 당긴 사람(탈락했으면 다음 사람)이 턴을 잡는다
+	}
+
+	// 아이템 사용 (rules.md 5장). 턴 번호와 타이머는 그대로라서 이어서 카드를 내거나 의심할 수 있다
+	private void useItem(Player p, String kind) {
+		if (!kind.equals(p.item.getKind())) { // 받지 않은 아이템을 보내는 조작을 막는다
+			p.user.WriteOne(Protocol.ERROR + Protocol.SEP + "가지고 있지 않은 아이템입니다");
+			return;
+		}
+		if (p.item.isUsed()) {
+			p.user.WriteOne(Protocol.ERROR + Protocol.SEP + "이번 라운드에는 이미 아이템을 썼습니다");
+			return;
+		}
+		switch (kind) {
+		case Protocol.RELOAD:
+			p.roulette.reload(); // 새 실탄 위치는 서버만 가지므로 어떤 메시지에도 넣지 않는다
+			break;
+		default: // 역회전과 엿보기는 다음 단계에서 연결한다. 거절했으므로 쓴 것으로 치지 않는다
+			p.user.WriteOne(Protocol.ERROR + Protocol.SEP + "아직 지원하지 않는 아이템입니다");
+			return;
+		}
+		p.item.use();
+		room.WriteAll(Protocol.ITEM_USED + Protocol.SEP + p.name + Protocol.SEP + kind); // 누가 무엇을 썼는지만 알린다
 	}
 
 	// 룰렛 당기기. 실탄 위치는 보내지 않고 결과와 당긴 횟수만 보낸다 (rules.md 3장)

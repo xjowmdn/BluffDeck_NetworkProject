@@ -46,7 +46,7 @@ src/
             Deck(카드 20장), CardTable(분배·내기 검사·판정, 소켓 없음),
             CardTableTest(CardTable 단독 테스트)                     ← 있음
             GameEngine(턴·라운드 진행, 룰렛·탈락, 연결 끊김)          ← 있음
-            Item(라운드마다 받는 아이템 1개, 지급까지)                ← 있음
+            Item(라운드마다 받는 아이템 1개. 재장전까지 동작)         ← 있음
   client/   ClientMain(접속 화면), NetworkClient(서버 연결·수신 스레드),
             LobbyView(로비), WaitingRoomView(대기실)                  ← 있음
             GameView, ResultView                                     ← 예정
