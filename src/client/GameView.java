@@ -93,6 +93,10 @@ public class GameView extends JFrame {
 	private boolean forward = true; // 턴 방향. 새 게임마다 GameView를 새로 만들므로 처음 방향에서 시작한다
 	private boolean watching = false; // 탈락해서 관전 중인지
 	private String turnNo = "0"; // 요청에 붙여 보낼 턴 번호
+	private String requestTurnNo = ""; // 마지막으로 요청을 보낸 턴 번호. 그 턴이 아직 이어지는지 확인할 때 쓴다
+	private String turnNotice = ""; // 이번 턴의 안내 문구. 아이템 사용 안내 뒤에 이어서 보여 준다
+	private String myItem = ""; // 이번 라운드에 받은 아이템 코드. 없으면 ""
+	private boolean itemUsed = false; // 이번 라운드에 내 아이템을 썼는지
 	private boolean myTurn = false;
 	private boolean canDoubt = false;
 
@@ -276,6 +280,7 @@ public class GameView extends JFrame {
 		Myaction action = new Myaction();
 		btnPlay.addActionListener(action);
 		btnDoubt.addActionListener(action);
+		btnItem.addActionListener(action);
 	}
 
 	// 오른쪽: 라운드 기록, 배신자 자리, 채팅 자리
@@ -378,7 +383,7 @@ public class GameView extends JFrame {
 		}
 	}
 
-	// 내기, 의심 버튼
+	// 내기, 의심, 아이템 버튼
 	class Myaction implements ActionListener {
 		@Override
 		public void actionPerformed(ActionEvent e) {
@@ -398,6 +403,8 @@ public class GameView extends JFrame {
 				request(Protocol.PLAY + Protocol.SEP + turnNo + Protocol.SEP + cards);
 			} else if (e.getSource() == btnDoubt) {
 				request(Protocol.DOUBT + Protocol.SEP + turnNo);
+			} else if (e.getSource() == btnItem) {
+				request(Protocol.USE_ITEM + Protocol.SEP + turnNo + Protocol.SEP + myItem);
 			}
 		}
 	}
@@ -406,7 +413,15 @@ public class GameView extends JFrame {
 	private void request(String msg) {
 		showStatus(" ");
 		setButtons(false);
+		requestTurnNo = turnNo;
 		network.send(msg);
+	}
+
+	// 요청한 뒤에도 같은 턴이 이어질 때(아이템 사용, 거절) 버튼을 다시 켠다
+	// 그 사이 시간 초과로 턴이 넘어갔으면 켜지 않는다
+	private void resumeTurn() {
+		if (myTurn && requestTurnNo.equals(turnNo))
+			setButtons(true);
 	}
 
 	private int countPicked() {
@@ -422,6 +437,7 @@ public class GameView extends JFrame {
 	private void setButtons(boolean on) {
 		btnPlay.setEnabled(on);
 		btnDoubt.setEnabled(on && canDoubt);
+		btnItem.setEnabled(on && itemUsed == false && myItem.length() > 0);
 	}
 
 	// ---------- 서버 메시지 처리 ----------
@@ -471,11 +487,15 @@ public class GameView extends JFrame {
 			break;
 		case Protocol.ITEM: // ITEM|아이템. 라운드마다 본인에게만 온다
 			if (args.length >= 2)
-				lblItem.setText("아이템: " + itemName(args[1]));
+				setItem(args[1]);
 			break;
 		case Protocol.ITEM_USED: // ITEM_USED|닉네임|아이템
 			if (args.length >= 3)
 				itemUsed(args[1], args[2]);
+			break;
+		case Protocol.PEEK_RESULT: // PEEK_RESULT|대상닉네임|카드. 쓴 본인에게만 온다
+			if (args.length >= 3)
+				lblPeek.setText("엿본 카드: " + args[1] + "님의 " + cardName(args[2]));
 			break;
 		case Protocol.PLAYER_OUT: // PLAYER_OUT|닉네임|사유
 			if (args.length >= 3)
@@ -549,10 +569,12 @@ public class GameView extends JFrame {
 		myTurn = name.equals(userName);
 		canDoubt = doubt.equals(Protocol.YES);
 		showStatus(" ");
+		lblPeek.setText(" "); // 엿본 카드는 다음 TURN까지만 보여 준다
 		if (myTurn)
-			showNotice("내 차례입니다");
+			turnNotice = "내 차례입니다";
 		else
-			showNotice(name + "님의 차례입니다");
+			turnNotice = name + "님의 차례입니다";
+		showNotice(turnNotice);
 		showTurnBox(name);
 		setButtons(myTurn);
 	}
@@ -616,11 +638,12 @@ public class GameView extends JFrame {
 
 	private void forceCheck(String name) {
 		if (myTurn && canDoubt)
-			showNotice("강제 검사: 의심하거나 카드를 내세요. 내면 바로 공개됩니다");
+			turnNotice = "강제 검사: 의심하거나 카드를 내세요. 내면 바로 공개됩니다";
 		else if (myTurn)
-			showNotice("강제 검사: 카드를 내면 바로 공개됩니다");
+			turnNotice = "강제 검사: 카드를 내면 바로 공개됩니다";
 		else
-			showNotice(name + "님의 차례입니다 (강제 검사: 내면 바로 공개)");
+			turnNotice = name + "님의 차례입니다 (강제 검사: 내면 바로 공개)";
+		showNotice(turnNotice);
 	}
 
 	// 룰렛 결과. 바로 뒤에 ROUND_END 안내가 오므로 안내 문구 대신 테이블 왼쪽 아래에 남긴다
@@ -638,7 +661,7 @@ public class GameView extends JFrame {
 			box.lblPull.setText("룰렛 " + count + "회");
 	}
 
-	// 누가 아이템을 썼다. 화면에 남는 효과(방향, 당긴 횟수)를 반영한다
+	// 누가 아이템을 썼다. 안내하고, 화면에 남는 효과(방향, 당긴 횟수)를 반영한다
 	private void itemUsed(String name, String kind) {
 		if (kind.equals(Protocol.REVERSE)) {
 			forward = !forward;
@@ -651,9 +674,25 @@ public class GameView extends JFrame {
 			if (box != null)
 				box.lblPull.setText("룰렛 0회"); // 재장전하면 당긴 횟수도 처음부터 센다 (rules.md 5장)
 		}
+		// 턴은 그대로이므로 차례·강제 검사 안내를 뒤에 이어서 보여 준다
+		showNotice(name + "님 " + itemName(kind) + " 사용 · " + turnNotice);
+		if (name.equals(userName)) {
+			itemUsed = true;
+			lblItem.setText(itemName(kind) + " 사용함");
+			resumeTurn(); // 이어서 카드를 내거나 의심할 수 있다
+		}
+	}
+
+	private void setItem(String kind) {
+		myItem = kind;
+		itemUsed = false;
+		lblItem.setText("아이템: " + itemName(kind));
 	}
 
 	private void clearItem() {
+		myItem = "";
+		itemUsed = false;
+		btnItem.setEnabled(false);
 		lblItem.setText("아이템: 없음");
 	}
 
@@ -717,8 +756,7 @@ public class GameView extends JFrame {
 	// ERROR 사유를 상태 줄에 표시. 아직 내 턴이면 다시 할 수 있게 버튼을 켠다
 	public void showError(String reason) {
 		showStatus(reason);
-		if (myTurn)
-			setButtons(true);
+		resumeTurn();
 	}
 
 	private void showNotice(String msg) {
