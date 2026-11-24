@@ -78,6 +78,7 @@ public class GameView extends JFrame {
 	private JButton btnItem;
 
 	private DefaultListModel<String> recordModel = new DefaultListModel<String>(); // 라운드 기록
+	private JList<String> recordList;
 	private JLabel lblStatus; // ERROR 사유
 
 	private NetworkClient network;
@@ -290,7 +291,7 @@ public class GameView extends JFrame {
 		lblRecord.setBounds(695, 10, 235, 20);
 		contentPane.add(lblRecord);
 
-		JList<String> recordList = new JList<String>(recordModel);
+		recordList = new JList<String>(recordModel);
 		recordList.setFont(FONT_NORMAL);
 		JScrollPane scrollPane = new JScrollPane(recordList);
 		scrollPane.setBounds(695, 32, 235, 225);
@@ -472,6 +473,8 @@ public class GameView extends JFrame {
 		case Protocol.TIMEOUT: // TIMEOUT|닉네임. 바로 뒤에 대신 낸 PLAYED가 온다
 			timedOut = true;
 			endTurn();
+			if (args.length >= 2)
+				addRecord(args[1] + " 시간 초과");
 			break;
 		case Protocol.SAFE: // SAFE|닉네임
 			if (args.length >= 2)
@@ -516,6 +519,7 @@ public class GameView extends JFrame {
 	private void roundStart(String roundNo, String tableCard) {
 		lblRound.setText("라운드 " + roundNo);
 		lblTableCard.setText(cardName(tableCard));
+		recordModel.clear(); // 기록은 이번 라운드 것만 보여 준다
 		showNotice("라운드 " + roundNo + " 시작");
 		clearPile();
 		clearItem(); // 지난 라운드의 아이템은 없어진다. 새 아이템은 ITEM으로 온다
@@ -589,6 +593,7 @@ public class GameView extends JFrame {
 			text += " · 시간 초과";
 		timedOut = false;
 		lblPile.setText(text);
+		addRecord(name + " " + count + "장 냄");
 		for (int i = 0; i < MAX_PLAY; i++) {
 			lblBacks[i].setVisible(i < count);
 		}
@@ -612,6 +617,22 @@ public class GameView extends JFrame {
 		lblReveal.setText(text);
 
 		String[] list = cards.split(Protocol.LIST_SEP);
+		String names = "";
+		for (int i = 0; i < list.length; i++) {
+			if (i > 0)
+				names += "·";
+			names += cardName(list[i]);
+		}
+		// 칸이 좁아서 판정 결과를 맨 앞에 적는다
+		String record = "[진실] ";
+		if (result.equals(Protocol.LIE))
+			record = "[거짓] ";
+		record += name + " " + names;
+		if (doubter.equals(Protocol.EMPTY))
+			record += " (강제 검사)";
+		else
+			record += " (의심 " + doubter + ")";
+		addRecord(record);
 		for (int i = 0; i < MAX_PLAY; i++) {
 			if (i < list.length) {
 				lblFronts[i].setText(cardName(list[i]));
@@ -631,6 +652,7 @@ public class GameView extends JFrame {
 	}
 
 	private void safe(String name) {
+		addRecord(name + " 안전 (손패 소진)");
 		PlayerBox box = findBox(name);
 		if (box != null)
 			box.setState("안전", COLOR_SAFE);
@@ -652,9 +674,11 @@ public class GameView extends JFrame {
 		if (result.equals(Protocol.DEAD)) {
 			lblRouletteResult.setText("탕! 탈락 (" + count + "회째)");
 			lblRouletteResult.setForeground(COLOR_DEAD);
+			addRecord(name + " 룰렛 " + count + "회째: 탕!");
 		} else {
 			lblRouletteResult.setText("찰칵, 생존 (" + count + "회째)");
 			lblRouletteResult.setForeground(COLOR_SAFE);
+			addRecord(name + " 룰렛 " + count + "회째: 생존");
 		}
 		PlayerBox box = findBox(name);
 		if (box != null)
@@ -663,6 +687,7 @@ public class GameView extends JFrame {
 
 	// 누가 아이템을 썼다. 안내하고, 화면에 남는 효과(방향, 당긴 횟수)를 반영한다
 	private void itemUsed(String name, String kind) {
+		addRecord(name + " " + itemName(kind) + " 사용");
 		if (kind.equals(Protocol.REVERSE)) {
 			forward = !forward;
 			if (forward)
@@ -698,6 +723,10 @@ public class GameView extends JFrame {
 
 	// 룰렛 탈락과 연결 끊김을 다르게 표시한다
 	private void playerOut(String name, String reason) {
+		if (reason.equals(Protocol.OUT_ROULETTE))
+			addRecord(name + " 탈락 (룰렛)");
+		else
+			addRecord(name + " 나감 (연결 끊김)");
 		PlayerBox box = findBox(name);
 		if (box != null) {
 			box.out = true;
@@ -757,6 +786,13 @@ public class GameView extends JFrame {
 	public void showError(String reason) {
 		showStatus(reason);
 		resumeTurn();
+	}
+
+	// 라운드 기록에 한 줄 추가하고 맨 아래 줄이 보이게 스크롤한다
+	// 방 전체가 받은 메시지만 적는다 (엿본 카드처럼 나만 아는 것은 넣지 않는다)
+	private void addRecord(String line) {
+		recordModel.addElement(line);
+		recordList.ensureIndexIsVisible(recordModel.getSize() - 1);
 	}
 
 	private void showNotice(String msg) {
