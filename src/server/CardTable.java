@@ -1,6 +1,5 @@
 package server;
 
-import java.util.HashMap;
 import java.util.Random;
 import java.util.Vector;
 
@@ -15,7 +14,9 @@ public class CardTable {
 	public static final int HAND_SIZE = 5; // 라운드마다 받는 카드 수
 	public static final int MAX_PLAY = 3; // 한 번에 낼 수 있는 최대 장수
 
-	private HashMap<String, Vector<String>> hands = new HashMap<String, Vector<String>>(); // 닉네임 → 손패
+	// 닉네임과 손패를 같은 번호 칸에 둔다 (names.get(i)의 손패 = hands.get(i))
+	private Vector<String> names = new Vector<String>();
+	private Vector<Vector<String>> hands = new Vector<Vector<String>>();
 	private String tableCard = Protocol.GOLD; // 이번 라운드의 테이블 카드
 	private Vector<String> lastCards = new Vector<String>(); // 직전에 낸 카드 (서버만 알고 있음)
 	private String lastPlayer = null; // 직전에 낸 사람
@@ -24,13 +25,14 @@ public class CardTable {
 	// 라운드 시작: 덱을 새로 섞어 살아 있는 사람에게 5장씩 나눠 주고 테이블 카드를 정한다
 	public void startRound(Vector<String> names) {
 		Deck deck = new Deck();
+		this.names.clear();
 		hands.clear();
 		for (int i = 0; i < names.size(); i++) {
 			Vector<String> hand = new Vector<String>();
 			for (int j = 0; j < HAND_SIZE; j++) {
 				hand.add(deck.draw());
 			}
-			hands.put(names.get(i), hand);
+			setHand(names.get(i), hand);
 		}
 		// 와일드는 테이블 카드가 될 수 없다 (rules.md 2.1)
 		String[] kinds = { Protocol.GOLD, Protocol.SILVER, Protocol.BRONZE };
@@ -41,7 +43,7 @@ public class CardTable {
 	// 카드 내기. 성공하면 null, 규칙에 맞지 않으면 화면에 띄울 사유를 돌려준다.
 	// cardText 예: "GOLD,SILVER"
 	public String play(String name, String cardText) {
-		Vector<String> hand = hands.get(name);
+		Vector<String> hand = getHand(name);
 		if (hand == null)
 			return "이번 라운드에 참가하고 있지 않습니다";
 		if (cardText.trim().length() == 0)
@@ -57,7 +59,7 @@ public class CardTable {
 				return "손패에 없는 카드입니다";
 		}
 
-		hands.put(name, rest);
+		setHand(name, rest);
 		lastCards.clear();
 		for (int i = 0; i < cards.length; i++) {
 			lastCards.add(cards[i]);
@@ -68,7 +70,7 @@ public class CardTable {
 
 	// 시간 초과: 손패 첫 번째 카드 1장을 대신 낸다 (rules.md 2.7)
 	public void autoPlay(String name) {
-		Vector<String> hand = hands.get(name);
+		Vector<String> hand = getHand(name);
 		if (hand != null && hand.size() > 0)
 			play(name, hand.get(0));
 	}
@@ -100,7 +102,11 @@ public class CardTable {
 
 	// 탈락하거나 나간 사람의 손패를 버린다. 직전에 낸 사람이면 더미도 비운다 (rules.md 7장)
 	public void removePlayer(String name) {
-		hands.remove(name);
+		int idx = names.indexOf(name);
+		if (idx >= 0) {
+			names.remove(idx);
+			hands.remove(idx);
+		}
 		if (name.equals(lastPlayer))
 			clearLastPlay();
 	}
@@ -110,7 +116,7 @@ public class CardTable {
 	}
 
 	public int getHandCount(String name) {
-		Vector<String> hand = hands.get(name);
+		Vector<String> hand = getHand(name);
 		if (hand == null)
 			return 0;
 		return hand.size();
@@ -119,7 +125,7 @@ public class CardTable {
 	// 손패 중 랜덤 1장을 알려 준다 (엿보기 아이템). 손패에서 빼지는 않는다. 손패가 없으면 null
 	// 결과는 엿보기를 쓴 본인에게만 보내야 한다.
 	public String peekCard(String name) {
-		Vector<String> hand = hands.get(name);
+		Vector<String> hand = getHand(name);
 		if (hand == null || hand.size() == 0)
 			return null;
 		return hand.get(random.nextInt(hand.size()));
@@ -128,8 +134,8 @@ public class CardTable {
 	// 손패가 남아 있는 사람 수 (1명이면 강제 검사, 0명이면 라운드 종료)
 	public int countHolders() {
 		int count = 0;
-		for (Vector<String> hand : hands.values()) {
-			if (hand.size() > 0)
+		for (int i = 0; i < hands.size(); i++) {
+			if (hands.get(i).size() > 0)
 				count++;
 		}
 		return count;
@@ -144,7 +150,7 @@ public class CardTable {
 
 	// HAND|카드,카드,... (S→본인). 다른 사람에게 보내면 안 된다.
 	public String handMessage(String name) {
-		Vector<String> hand = hands.get(name);
+		Vector<String> hand = getHand(name);
 		if (hand == null || hand.size() == 0)
 			return Protocol.HAND + Protocol.SEP + Protocol.EMPTY;
 		return Protocol.HAND + Protocol.SEP + join(hand);
@@ -168,6 +174,25 @@ public class CardTable {
 				+ Protocol.SEP + result;
 	}
 
+	// 이 사람의 손패. 이번 라운드에 없는 사람이면 null
+	private Vector<String> getHand(String name) {
+		int idx = names.indexOf(name);
+		if (idx < 0)
+			return null;
+		return hands.get(idx);
+	}
+
+	// 손패를 넣거나 바꾼다
+	private void setHand(String name, Vector<String> hand) {
+		int idx = names.indexOf(name);
+		if (idx < 0) {
+			names.add(name);
+			hands.add(hand);
+		} else {
+			hands.set(idx, hand);
+		}
+	}
+
 	private String join(Vector<String> list) {
 		String text = "";
 		for (int i = 0; i < list.size(); i++) {
@@ -185,6 +210,6 @@ public class CardTable {
 		for (int i = 0; i < cards.length; i++) {
 			hand.add(cards[i]);
 		}
-		hands.put(name, hand);
+		setHand(name, hand);
 	}
 }
