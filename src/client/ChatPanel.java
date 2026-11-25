@@ -1,0 +1,109 @@
+package client;
+
+import java.awt.Font;
+import java.awt.Insets;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+
+import common.Protocol;
+
+// 채팅·이모티콘 패널 (F10). 대기실과 게임 화면에 같은 패널을 하나씩 붙여 쓴다.
+// 보낸 채팅은 바로 화면에 쓰지 않고, 서버가 방 전체에 돌려준 CHAT_MSG를 받아서 쓴다 (수업 실습 자료 14의 채팅과 같은 방식).
+public class ChatPanel extends JPanel {
+
+	private static final long serialVersionUID = 1L;
+	// 이모티콘 번호 = 배열 위치. 서버에는 번호만 보낸다 (계획서 6장 F10). 개수는 Protocol.EMOJI_COUNT와 같아야 한다
+	public static final String[] EMOJI_NAMES = { "ㅋㅋ", "헉!", "의심", "ㅠㅠ", "믿어", "굿" };
+
+	private NetworkClient network;
+	private JTextArea textArea;
+	private JTextField txtInput;
+	private JButton btnSend;
+	private JButton[] btnEmoji = new JButton[EMOJI_NAMES.length];
+
+	// width, height: 이 패널의 크기. 안의 칸은 크기에 맞춰 배치한다
+	public ChatPanel(NetworkClient network, int width, int height) {
+		this.network = network;
+		setLayout(null);
+		setBorder(BorderFactory.createTitledBorder("채팅"));
+		setSize(width, height);
+
+		textArea = new JTextArea();
+		textArea.setEditable(false);
+		textArea.setLineWrap(true); // 긴 채팅은 가로 스크롤 대신 줄을 바꾼다
+		JScrollPane scrollPane = new JScrollPane(textArea);
+		scrollPane.setBounds(8, 18, width - 16, height - 82);
+		add(scrollPane);
+
+		Myaction action = new Myaction();
+		int emojiW = (width - 16) / EMOJI_NAMES.length;
+		for (int i = 0; i < EMOJI_NAMES.length; i++) {
+			btnEmoji[i] = new JButton(EMOJI_NAMES[i]);
+			btnEmoji[i].setFont(new Font("Dialog", Font.PLAIN, 11));
+			btnEmoji[i].setMargin(new Insets(0, 0, 0, 0)); // 버튼이 좁아서 글자 둘레 여백을 없앤다
+			btnEmoji[i].setBounds(8 + i * emojiW, height - 60, emojiW - 2, 24);
+			btnEmoji[i].addActionListener(action);
+			add(btnEmoji[i]);
+		}
+
+		txtInput = new JTextField();
+		txtInput.setBounds(8, height - 32, width - 76, 24);
+		txtInput.addActionListener(action); // 엔터를 눌러도 보낸다
+		add(txtInput);
+
+		btnSend = new JButton("전송");
+		btnSend.setMargin(new Insets(0, 0, 0, 0));
+		btnSend.setBounds(width - 64, height - 32, 56, 24);
+		btnSend.addActionListener(action);
+		add(btnSend);
+	}
+
+	class Myaction implements ActionListener {
+		@Override
+		public void actionPerformed(ActionEvent e) {
+			if (e.getSource() == btnSend || e.getSource() == txtInput) {
+				String text = txtInput.getText().trim();
+				if (text.length() == 0)
+					return;
+				network.send(Protocol.CHAT + Protocol.SEP + text); // 글자 수와 내용 검사는 서버가 한다
+				txtInput.setText("");
+				return;
+			}
+			for (int i = 0; i < btnEmoji.length; i++) {
+				if (e.getSource() == btnEmoji[i])
+					network.send(Protocol.EMOJI + Protocol.SEP + i);
+			}
+		}
+	}
+
+	// CHAT_MSG|닉네임|내용
+	public void addChat(String name, String text) {
+		append(name + " : " + text);
+	}
+
+	// EMOJI_MSG|닉네임|번호. 모르는 번호면 무시한다
+	public void addEmoji(String name, String no) {
+		int idx;
+		try {
+			idx = Integer.parseInt(no);
+		} catch (NumberFormatException e) {
+			return;
+		}
+		if (idx < 0 || idx >= EMOJI_NAMES.length)
+			return;
+		append(name + " : [" + EMOJI_NAMES[idx] + "]");
+	}
+
+	// 한 줄 추가하고 맨 아래가 보이게 한다
+	private void append(String line) {
+		textArea.append(line + "\n");
+		textArea.setCaretPosition(textArea.getDocument().getLength());
+	}
+}

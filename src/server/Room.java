@@ -76,6 +76,31 @@ public class Room {
 		}
 	}
 
+	// 채팅(CHAT)·이모티콘(EMOJI)을 방 전체에 보낸다. 게임 중에도, 탈락해 관전 중이어도 쓸 수 있다
+	public synchronized void chat(UserService user, String cmd, String text) {
+		if (cmd.equals(Protocol.CHAT)) {
+			text = text.trim();
+			if (text.length() == 0)
+				return; // 빈 채팅은 조용히 무시
+			if (text.length() > Protocol.CHAT_MAX) {
+				user.WriteOne(Protocol.ERROR + Protocol.SEP + "채팅은 " + Protocol.CHAT_MAX + "자까지 보낼 수 있습니다");
+				return;
+			}
+			WriteAll(Protocol.CHAT_MSG + Protocol.SEP + user.getUserName() + Protocol.SEP + text);
+		} else {
+			int no = -1;
+			try {
+				no = Integer.parseInt(text.trim());
+			} catch (NumberFormatException e) {
+			}
+			if (no < 0 || no >= Protocol.EMOJI_COUNT) {
+				user.WriteOne(Protocol.ERROR + Protocol.SEP + "없는 이모티콘입니다");
+				return;
+			}
+			WriteAll(Protocol.EMOJI_MSG + Protocol.SEP + user.getUserName() + Protocol.SEP + no);
+		}
+	}
+
 	// ROOM_INFO|방장|배신자모드|닉1,닉2,...
 	public synchronized String getInfoMessage() {
 		String names = "";

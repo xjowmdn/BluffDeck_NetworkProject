@@ -14,6 +14,8 @@ public class Protocol {
 	public static final String EMPTY = "-"; // 값이 없는 칸
 	public static final int NAME_MAX = 10; // 닉네임 최대 글자 수
 	public static final int ROOM_NAME_MAX = 15; // 방 이름 최대 글자 수
+	public static final int CHAT_MAX = 100; // 채팅 한 번에 보낼 수 있는 최대 글자 수
+	public static final int EMOJI_COUNT = 6; // 이모티콘 개수 (번호 0~5)
 
 	// ---------- 1. 접속 ----------
 	public static final String LOGIN = "LOGIN";

@@ -202,8 +202,30 @@ public class NetworkClient {
 		case Protocol.ITEM:
 		case Protocol.ITEM_USED:
 		case Protocol.PEEK_RESULT:
+		case Protocol.ROLE: // 배신자 모드 (임동욱 추가)
+		case Protocol.ACCUSE_RESULT:
 			if (gameView != null)
 				gameView.receive(args);
+			break;
+
+		// ---------- 채팅·이모티콘: 대기실과 게임 화면 양쪽에 쓴다 ----------
+		// 게임 중에는 대기실 창이 숨겨져 있을 뿐이라, 같이 써 두면 대기실로 돌아갔을 때도 대화가 이어진다
+		case Protocol.CHAT_MSG: // CHAT_MSG|닉네임|내용
+			String[] chat = msg.split(Protocol.SEP_REGEX, 3); // 내용에 | 가 있어도 잘리지 않게 3칸으로만 나눈다
+			if (chat.length < 3)
+				break;
+			if (waitingRoomView != null)
+				waitingRoomView.getChatPanel().addChat(chat[1], chat[2]);
+			if (gameView != null)
+				gameView.getChatPanel().addChat(chat[1], chat[2]);
+			break;
+		case Protocol.EMOJI_MSG: // EMOJI_MSG|닉네임|번호
+			if (args.length < 3)
+				break;
+			if (waitingRoomView != null)
+				waitingRoomView.getChatPanel().addEmoji(args[1], args[2]);
+			if (gameView != null)
+				gameView.getChatPanel().addEmoji(args[1], args[2]);
 			break;
 		default:
 			break;

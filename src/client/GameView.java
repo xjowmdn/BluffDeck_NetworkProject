@@ -84,6 +84,8 @@ public class GameView extends JFrame {
 	private DefaultListModel<String> recordModel = new DefaultListModel<String>(); // 라운드 기록
 	private JList<String> recordList;
 	private JLabel lblStatus; // ERROR 사유
+	private TraitorPanel traitorPanel; // 배신자 모드 칸 (임동욱 추가)
+	private ChatPanel chatPanel; // 채팅 칸 (임동욱 추가)
 
 	private NetworkClient network;
 	private WaitingRoomView waiting; // 게임이 끝나면 돌아갈 화면
@@ -312,17 +314,17 @@ public class GameView extends JFrame {
 		scrollPane.setBounds(695, 32, 235, 225);
 		contentPane.add(scrollPane);
 
-		// 배신자 모드(역할, 고발)와 채팅은 임동욱 담당. 자리만 비워 둔다
-		JPanel traitorPanel = new JPanel();
-		traitorPanel.setLayout(null);
-		traitorPanel.setBorder(BorderFactory.createTitledBorder("배신자"));
-		traitorPanel.setBounds(695, 265, 235, 40);
+		// 배신자 모드(역할, 고발)와 채팅 (임동욱 추가)
+		String[] names = new String[boxes.size()];
+		for (int i = 0; i < boxes.size(); i++) {
+			names[i] = boxes.get(i).name;
+		}
+		traitorPanel = new TraitorPanel(this, userName, names);
+		traitorPanel.setBounds(695, 262, 235, 48);
 		contentPane.add(traitorPanel);
 
-		JPanel chatPanel = new JPanel();
-		chatPanel.setLayout(null);
-		chatPanel.setBorder(BorderFactory.createTitledBorder("채팅"));
-		chatPanel.setBounds(695, 310, 235, 178);
+		chatPanel = new ChatPanel(network, 235, 174);
+		chatPanel.setLocation(695, 314);
 		contentPane.add(chatPanel);
 	}
 
@@ -429,6 +431,15 @@ public class GameView extends JFrame {
 		}
 	}
 
+	// 배신자 칸의 고발 버튼. 지금 턴 번호를 붙여 보낸다 (임동욱 추가)
+	void accuse(String target) {
+		request(Protocol.ACCUSE + Protocol.SEP + turnNo + Protocol.SEP + target);
+	}
+
+	public ChatPanel getChatPanel() {
+		return chatPanel;
+	}
+
 	// 요청을 보내고 결과가 올 때까지 버튼을 꺼서 두 번 보내지 않게 한다
 	private void request(String msg) {
 		showStatus(" ");
@@ -458,6 +469,8 @@ public class GameView extends JFrame {
 		btnPlay.setEnabled(on);
 		btnDoubt.setEnabled(on && canDoubt);
 		btnItem.setEnabled(on && itemUsed == false && myItem.length() > 0);
+		if (traitorPanel != null) // 고발 버튼도 내 턴에만 켠다 (임동욱 추가)
+			traitorPanel.setButton(on);
 	}
 
 	// ---------- 서버 메시지 처리 ----------
@@ -526,6 +539,12 @@ public class GameView extends JFrame {
 		case Protocol.ROUND_END: // ROUND_END|라운드번호
 			stopTurn();
 			showNotice("라운드가 끝났습니다. 잠시 뒤 다음 라운드를 시작합니다");
+			break;
+		case Protocol.ROLE: // ROLE|역할|목표. 본인에게만 온다 (임동욱 추가)
+		case Protocol.ACCUSE_RESULT: // ACCUSE_RESULT|고발자|대상|결과 (임동욱 추가)
+			String line = traitorPanel.receive(args);
+			if (line != null)
+				addRecord(line);
 			break;
 		case Protocol.GAME_OVER: // GAME_OVER|승자|사유|배신자
 			if (args.length >= 4)
@@ -751,6 +770,7 @@ public class GameView extends JFrame {
 
 	// 룰렛 탈락과 연결 끊김을 다르게 표시한다
 	private void playerOut(String name, String reason) {
+		traitorPanel.removeTarget(name); // 빠진 사람은 고발할 수 없다 (임동욱 추가)
 		if (reason.equals(Protocol.OUT_ROULETTE))
 			addRecord(name + " 탈락 (룰렛)");
 		else

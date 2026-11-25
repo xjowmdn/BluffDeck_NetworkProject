@@ -23,7 +23,7 @@
 
 1. 서버 실행: `server.BluffServer` 실행 → 포트 `30000` 확인 후 `Server Start` 클릭. 접속이 오면 로그창에 `새 접속: IP:포트`가, 메시지를 주고받으면 `[받음]` `[보냄]` 줄이 찍힙니다.
 2. 클라이언트 실행: `client.ClientMain` 실행 → 닉네임과 서버 IP(같은 PC면 `127.0.0.1`) 입력 후 `접속` 클릭(또는 Enter). 결과는 버튼 아래 줄에 표시됩니다.
-   - 접속하면 로비 → 방 만들기·입장 → 대기실까지 됩니다. 방장이 게임 시작을 누르면 게임 화면(GameView)이 열립니다. 게임 화면에서 카드 내기, 의심, 아이템 사용을 할 수 있습니다. 타이머, 차례, 생존·안전·탈락 상태, 룰렛 결과와 당긴 횟수, 받은 아이템, 엿본 카드, 턴 방향, 라운드 기록도 보입니다. 게임이 끝나면 결과 화면(ResultView)에 승자와 사유, 순위, 사람별 기록이 나옵니다. `대기실로`를 누르면 대기실로 돌아가 다시 게임을 시작할 수 있고, `나가기`를 누르면 로비로 갑니다.
+   - 접속하면 로비 → 방 만들기·입장 → 대기실까지 됩니다. 방장이 게임 시작을 누르면 게임 화면(GameView)이 열립니다. 게임 화면에서 카드 내기, 의심, 아이템 사용을 할 수 있습니다. 타이머, 차례, 생존·안전·탈락 상태, 룰렛 결과와 당긴 횟수, 받은 아이템, 엿본 카드, 턴 방향, 라운드 기록도 보입니다. 게임이 끝나면 결과 화면(ResultView)에 승자와 사유, 순위, 사람별 기록이 나옵니다. `대기실로`를 누르면 대기실로 돌아가 다시 게임을 시작할 수 있고, `나가기`를 누르면 로비로 갑니다. 대기실과 게임 화면에서 같은 방 사람끼리 채팅과 이모티콘을 주고받을 수 있고, 배신자 모드(3명 이상)에서는 게임 화면 오른쪽에 내 역할과 고발 버튼이 나옵니다.
 3. 한 PC에서 테스트할 때는 클라이언트를 여러 개 실행합니다.
 
 ## Eclipse에서 가져오기
@@ -50,9 +50,13 @@ src/
             CardTableTest(CardTable 단독 테스트)                     ← 있음
             GameEngine(턴·라운드 진행, 룰렛·탈락, 연결 끊김)          ← 있음
             Item(라운드마다 받는 아이템 1개. 효과는 GameEngine)        ← 있음
+            Traitor(배신자·목표·고발 기록, 소켓 없음),
+            TraitorTest(Traitor 단독 테스트)                         ← 있음
   client/   ClientMain(접속 화면), NetworkClient(서버 연결·수신 스레드),
             LobbyView(로비), WaitingRoomView(대기실)                  ← 있음
-            GameView(게임 화면. 배신자·채팅은 예정)     ← 만드는 중
+            GameView(게임 화면)                                      ← 있음
+            TraitorPanel(게임 화면의 역할 표시·고발 칸),
+            ChatPanel(대기실·게임 화면의 채팅·이모티콘 칸)            ← 있음
             ResultView(결과 화면. GameView 안에 붙는 패널)            ← 있음
 images/     카드·테이블·아이템·룰렛 이미지                            ← 예정
 docs/       계획서, rules.md, protocol.md
@@ -69,7 +73,7 @@ docs/       계획서, rules.md, protocol.md
 | Room (있음) | `void WriteAll(String msg)` | 방 전체 전송 | GameEngine |
 | Room (있음) | `boolean isTraitorMode()` | 배신자 모드 여부 | GameEngine |
 | UserService (있음) | `void WriteOne(String msg)` | 본인에게만 전송 (손패, 역할 등) | GameEngine |
-| Room (있음) | `void gameAction(UserService user, String[] args)` | `PLAY`, `DOUBT`, `USE_ITEM`을 잠금 안에서 `game.handle()`로 넘김 | UserService |
+| Room (있음) | `void gameAction(UserService user, String[] args)` | `PLAY`, `DOUBT`, `USE_ITEM`, `ACCUSE`를 잠금 안에서 `game.handle()`로 넘김 | UserService |
 | Room (있음) | `void timerTick(int turnNo, int remain)` | 1초마다 잠금 안에서 `game.onTimer()` 호출 | `TurnTimer.tick()` |
 | Room (있음) | `void timerTimeout(int turnNo)` | 시간 초과 때 잠금 안에서 `game.onTimeout()` 호출 | `TurnTimer.timeout()` |
 | Room (있음) | `void roundWaitDone()` | `ROUND_END` 후 대기가 끝나면 잠금 안에서 `game.nextRound()` 호출 | 잠금 밖 대기 스레드 |

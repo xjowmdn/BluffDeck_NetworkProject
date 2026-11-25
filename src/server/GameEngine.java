@@ -43,6 +43,7 @@ public class GameEngine {
 	private boolean forceCheck = false; // 지금 턴이 강제 검사인지 (rules.md 2.5)
 	private boolean pulledThisRound = false; // 이번 라운드에 누군가 룰렛을 당겼는지
 	private TurnTimer timer = null;
+	private Traitor traitor = null; // 배신자 모드가 아니거나 3명 미만이면 null (임동욱 추가)
 
 	public GameEngine(Room room) {
 		this.room = room;
@@ -54,6 +55,14 @@ public class GameEngine {
 		for (int i = 0; i < users.size(); i++) {
 			players.add(new Player(users.get(i)));
 		}
+		// 배신자 모드: 역할을 전원에게 각자 보낸다 (rules.md 6장, 임동욱 추가)
+		if (room.isTraitorMode() && players.size() >= Traitor.MIN_PLAYERS) {
+			traitor = new Traitor(aliveNames());
+			for (int i = 0; i < players.size(); i++) {
+				Player p = players.get(i);
+				p.user.WriteOne(traitor.roleMessage(p.name));
+			}
+		}
 		startIdx = 0; // 1라운드는 입장 순서 첫 번째 사람부터 (rules.md 2.1)
 		startRound();
 	}
@@ -64,7 +73,7 @@ public class GameEngine {
 
 	// ---------- Room에서 부르는 메서드 ----------
 
-	// PLAY, DOUBT, USE_ITEM 처리. args[1]은 턴 번호
+	// PLAY, DOUBT, USE_ITEM, ACCUSE 처리. args[1]은 턴 번호
 	public void handle(UserService user, String[] args) {
 		if (args.length < 2)
 			return;
@@ -104,6 +113,12 @@ public class GameEngine {
 			if (args.length >= 3)
 				kind = args[2];
 			useItem(p, kind);
+			break;
+		case Protocol.ACCUSE: // 임동욱 추가
+			String target = "";
+			if (args.length >= 3)
+				target = args[2];
+			accuse(p, target);
 			break;
 		}
 	}
@@ -156,11 +171,7 @@ public class GameEngine {
 	private void startRound() {
 		roundNo++;
 		pulledThisRound = false;
-		Vector<String> names = new Vector<String>();
-		for (int i = 0; i < players.size(); i++) {
-			names.add(players.get(i).name);
-		}
-		table.startRound(names);
+		table.startRound(aliveNames());
 		room.WriteAll(table.roundStartMessage(roundNo));
 		for (int i = 0; i < players.size(); i++) {
 			Player p = players.get(i);
@@ -306,6 +317,32 @@ public class GameEngine {
 			p.user.WriteOne(peekResult); // 엿본 카드는 본인에게만
 	}
 
+	// 고발 (rules.md 6장, 임동욱 추가). 맞히면 배신자는 역할을 잃고, 틀리면 고발한 사람이 룰렛을 당긴다
+	private void accuse(Player p, String target) {
+		if (traitor == null) {
+			p.user.WriteOne(Protocol.ERROR + Protocol.SEP + "배신자 모드가 아닙니다");
+			return;
+		}
+		String reason = traitor.checkAccuse(p.name, target, aliveNames());
+		if (reason != null) {
+			p.user.WriteOne(Protocol.ERROR + Protocol.SEP + reason);
+			return;
+		}
+		stopTimer();
+		String result = Protocol.FAIL;
+		if (traitor.accuse(p.name, target))
+			result = Protocol.SUCCESS;
+		// 틀려도 진짜 배신자는 알리지 않는다
+		room.WriteAll(Protocol.ACCUSE_RESULT + Protocol.SEP + p.name + Protocol.SEP + target + Protocol.SEP + result);
+		if (result.equals(Protocol.FAIL)) {
+			pullRoulette(p);
+			if (state == STATE_OVER)
+				return;
+		}
+		// 고발한 사람의 턴을 새 턴 번호로 다시 시작한다. 룰렛에서 탈락했으면 그 자리의 다음 사람이 잡는다
+		startTurn(turnIdx);
+	}
+
 	// 룰렛 당기기. 실탄 위치는 보내지 않고 결과와 당긴 횟수만 보낸다 (rules.md 3장)
 	private void pullRoulette(Player p) {
 		pulledThisRound = true;
@@ -330,18 +367,25 @@ public class GameEngine {
 		new RoundWait().start();
 	}
 
-	// 살아 있는 사람이 1명 이하가 되면 게임 종료. 끝났으면 true
+	// 살아 있는 사람이 1명 이하가 되거나 배신자가 이기면 게임 종료. 끝났으면 true
 	private boolean checkGameOver() {
-		if (players.size() > 1)
-			return false;
+		String traitorName = Protocol.EMPTY; // 배신자 모드가 아니면 '-'. 배신자는 게임이 끝날 때 공개한다 (임동욱 추가)
+		if (traitor != null)
+			traitorName = traitor.getTraitorName();
+		String winner = Protocol.EMPTY;
+		String why = Protocol.WIN_LAST;
+		if (traitor != null && traitor.isTraitorWin(aliveNames())) { // 목표가 먼저 빠지면 배신자 승리
+			winner = traitorName;
+			why = Protocol.WIN_TRAITOR;
+		} else {
+			if (players.size() > 1)
+				return false;
+			if (players.size() == 1)
+				winner = players.get(0).name;
+		}
 		stopTimer();
 		state = STATE_OVER;
-		String winner = Protocol.EMPTY;
-		if (players.size() == 1)
-			winner = players.get(0).name;
-		// 배신자 모드는 13주차에 연결하므로 지금은 배신자 칸을 비운다
-		room.WriteAll(Protocol.GAME_OVER + Protocol.SEP + winner + Protocol.SEP + Protocol.WIN_LAST + Protocol.SEP
-				+ Protocol.EMPTY);
+		room.WriteAll(Protocol.GAME_OVER + Protocol.SEP + winner + Protocol.SEP + why + Protocol.SEP + traitorName);
 		return true;
 	}
 
@@ -367,6 +411,15 @@ public class GameEngine {
 			pos--; // 정방향은 뒤 사람이 이 자리로 당겨져 와서 그대로 두면 되지만, 역방향의 다음 사람은 한 칸 앞이다
 		// 처음 사람의 앞은 맨 끝 사람, 맨 끝 사람의 뒤는 처음 사람
 		return (pos + n) % n;
+	}
+
+	// 살아 있는 사람의 닉네임 목록 (턴 순서)
+	private Vector<String> aliveNames() {
+		Vector<String> names = new Vector<String>();
+		for (int i = 0; i < players.size(); i++) {
+			names.add(players.get(i).name);
+		}
+		return names;
 	}
 
 	private Player findPlayer(UserService user) {

@@ -101,6 +101,7 @@ public class UserService extends Thread {
 				case Protocol.PLAY:
 				case Protocol.DOUBT:
 				case Protocol.USE_ITEM:
+				case Protocol.ACCUSE:
 					Room myRoom = room;
 					if (myRoom == null)
 						WriteOne(Protocol.ERROR + Protocol.SEP + "방에 들어가 있지 않습니다");
@@ -108,8 +109,17 @@ public class UserService extends Thread {
 						myRoom.gameAction(this, args);
 					break;
 
+				// ---------- 채팅·이모티콘: 같은 방에만 보낸다 (임동욱 추가) ----------
+				case Protocol.CHAT:
+				case Protocol.EMOJI:
+					Room chatRoom = room;
+					if (chatRoom == null)
+						WriteOne(Protocol.ERROR + Protocol.SEP + "방에 들어가 있지 않습니다");
+					else
+						chatRoom.chat(this, args[0], lastArg(msg)); // 채팅 안의 | 가 잘리지 않게 나머지를 통째로 넘긴다
+					break;
+
 				default:
-					// 로비·방·게임 명령어는 다음 단계에서 여기에 case를 추가한다
 					server.AppendText("아직 처리하지 않는 명령어: " + args[0]);
 					break;
 				}

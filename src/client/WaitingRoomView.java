@@ -30,6 +30,7 @@ public class WaitingRoomView extends JFrame {
 	private JButton btnStart;
 	private JButton btnLeave;
 	private JLabel lblStatus;
+	private ChatPanel chatPanel;
 
 	private NetworkClient network;
 	private LobbyView lobby; // 나가기를 누르면 돌아갈 화면
@@ -76,6 +77,10 @@ public class WaitingRoomView extends JFrame {
 		btnLeave = new JButton("방 나가기");
 		btnLeave.setBounds(700, 140, 200, 40);
 		contentPane.add(btnLeave);
+
+		chatPanel = new ChatPanel(network, 420, 230);
+		chatPanel.setLocation(480, 195);
+		contentPane.add(chatPanel);
 
 		lblStatus = new JLabel(" ");
 		lblStatus.setBounds(40, 430, 880, 30);
@@ -155,6 +160,10 @@ public class WaitingRoomView extends JFrame {
 		network.setGameView(gameView); // 다음 메시지(ROUND_START)부터 게임 화면이 받는다
 		gameView.setVisible(true);
 		setVisible(false); // 게임이 끝나면 다시 보여 준다
+	}
+
+	public ChatPanel getChatPanel() {
+		return chatPanel;
 	}
 
 	public void showStatus(String msg) {
