@@ -431,9 +431,18 @@ public class GameView extends JFrame {
 		}
 	}
 
-	// 배신자 칸의 고발 버튼. 지금 턴 번호를 붙여 보낸다 (임동욱 추가)
-	void accuse(String target) {
+	// 배신자 칸의 고발 버튼 (임동욱 추가). no: 버튼을 눌렀을 때의 턴 번호
+	// 확인 창이 떠 있는 동안 시간 초과로 턴이 넘어갔으면 보내지 않는다
+	void accuse(String target, String no) {
+		if (!no.equals(turnNo)) {
+			showStatus("시간이 지나 고발하지 않았습니다");
+			return;
+		}
 		request(Protocol.ACCUSE + Protocol.SEP + turnNo + Protocol.SEP + target);
+	}
+
+	String getTurnNo() {
+		return turnNo;
 	}
 
 	public ChatPanel getChatPanel() {

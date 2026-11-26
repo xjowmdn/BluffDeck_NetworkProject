@@ -70,11 +70,12 @@ public class TraitorPanel extends JPanel {
 			String target = (String) cbTarget.getSelectedItem();
 			if (target == null)
 				return;
+			String no = game.getTurnNo(); // 확인 창을 띄우기 전의 턴 번호를 기억해 둔다
 			// 틀리면 내가 룰렛을 당기므로 잘못 누르지 않게 한 번 더 묻는다
 			int answer = JOptionPane.showConfirmDialog(game, target + "님을 배신자로 고발할까요?\n틀리면 내가 룰렛을 당깁니다.",
 					"고발", JOptionPane.YES_NO_OPTION);
 			if (answer == JOptionPane.YES_OPTION)
-				game.accuse(target);
+				game.accuse(target, no);
 		}
 	}
 
@@ -104,7 +105,7 @@ public class TraitorPanel extends JPanel {
 				lblRole.setToolTipText("배신자를 찾아 고발하세요 (게임당 1회)");
 			}
 			setButton(turnOn);
-			return "배신자 모드 게임입니다";
+			return null; // ROUND_START보다 먼저 와서 기록에 넣어도 바로 지워지므로 넣지 않는다. 역할은 이 칸에 보인다
 		}
 		if (args[0].equals(Protocol.ACCUSE_RESULT) && args.length >= 4) { // ACCUSE_RESULT|고발자|대상|결과
 			if (args[1].equals(userName))
