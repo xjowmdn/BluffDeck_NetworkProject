@@ -1069,6 +1069,7 @@ public class GameView extends JFrame {
 		network.setGameView(null); // 이후의 ERROR는 대기실 상태 줄에 뜬다
 		waiting.setLocation(getLocation());
 		waiting.setVisible(true);
+		Res.fadeIn(waiting); // 화면 전환 페이드 (임동욱 추가)
 		dispose();
 	}
 

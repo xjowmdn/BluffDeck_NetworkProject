@@ -95,9 +95,15 @@ public class LobbyView extends JFrame {
 		lblStatus = new JLabel("방을 고르거나 새로 만드세요");
 		lblStatus.setBounds(40, 430, 880, 30);
 		contentPane.add(lblStatus);
-		Res.decorate(contentPane); // 글꼴과 색을 도트 그림에 맞춘다
+		// 게임 방법 요약 (빈 자리를 채우면서 처음 하는 사람에게 규칙을 알려 준다)
+		JLabel lblHelp = new JLabel("<html>카드를 뒷면으로 내고<br>테이블 카드라고 우기세요.<br>들키면 러시안룰렛! 마지막 1명이 승리</html>");
+		lblHelp.setBounds(680, 370, 244, 54);
+		contentPane.add(lblHelp);
+		Res.decorate(contentPane); // 글꼴과 색을 도트 그림에 맞춘다 (버튼에 소리가 붙으므로 한 번만 부른다)
+		lblHelp.setFont(Res.FONT_NORMAL);
 		Res.addBoard(contentPane, 26, 62, 628, 368); // 방 목록 뒤의 판
 		Res.addBoard(contentPane, 666, 84, 268, 270); // 방 만들기·입장 뒤의 판
+		Res.addBoard(contentPane, 666, 362, 268, 68); // 게임 방법 뒤의 판
 
 		Myaction action = new Myaction();
 		btnCreate.addActionListener(action);
@@ -162,6 +168,7 @@ public class LobbyView extends JFrame {
 		waiting.setLocation(getLocation()); // 창이 같은 자리에 뜨도록 (4개 띄워 시연할 때 편하게)
 		network.setWaitingRoomView(waiting);
 		waiting.setVisible(true);
+		Res.fadeIn(waiting);
 		setVisible(false);
 		txtRoomName.setText("");
 	}

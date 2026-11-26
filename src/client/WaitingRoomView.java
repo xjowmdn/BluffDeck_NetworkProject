@@ -91,7 +91,23 @@ public class WaitingRoomView extends JFrame {
 		contentPane.add(chkSound);
 		Res.decorate(contentPane); // 글꼴과 색을 도트 그림에 맞춘다
 		Res.addBoard(contentPane, 26, 62, 428, 246); // 참가자 목록 뒤의 판
+		// 덱 구성 안내: 작은 카드 그림과 장수 (rules.md 1장)
+		String[] codes = { Protocol.GOLD, Protocol.SILVER, Protocol.BRONZE, Protocol.WILD };
+		String[] counts = { "금화 6", "은화 6", "동화 6", "와일드 2" };
+		JLabel lblDeck = new JLabel("덱 20장 · 손패 5장 · 한 번에 1~3장");
+		lblDeck.setFont(Res.FONT_BOLD);
+		lblDeck.setForeground(Res.GOLD);
+		lblDeck.setBounds(40, 330, 400, 20);
+		contentPane.add(lblDeck);
+		for (int i = 0; i < codes.length; i++) {
+			JLabel lblCard = new JLabel(counts[i], Res.mini(codes[i]), JLabel.LEFT);
+			lblCard.setFont(Res.FONT_BOLD);
+			lblCard.setForeground(Res.CREAM);
+			lblCard.setBounds(40 + i * 104, 356, 100, 44);
+			contentPane.add(lblCard);
+		}
 		Res.addBoard(contentPane, 466, 84, 448, 350); // 설정·채팅 뒤의 판
+		Res.addBoard(contentPane, 26, 318, 428, 92); // 덱 구성 뒤의 판
 
 		Myaction action = new Myaction();
 		chkTraitor.addActionListener(action);
@@ -130,6 +146,7 @@ public class WaitingRoomView extends JFrame {
 		lobby.setLocation(getLocation());
 		lobby.showStatus("방에서 나왔습니다");
 		lobby.setVisible(true);
+		Res.fadeIn(lobby);
 		dispose();
 	}
 
@@ -166,6 +183,7 @@ public class WaitingRoomView extends JFrame {
 		gameView.setLocation(getLocation()); // 같은 자리에 뜨게 한다
 		network.setGameView(gameView); // 다음 메시지(ROUND_START)부터 게임 화면이 받는다
 		gameView.setVisible(true);
+		Res.fadeIn(gameView);
 		setVisible(false); // 게임이 끝나면 다시 보여 준다
 	}
 

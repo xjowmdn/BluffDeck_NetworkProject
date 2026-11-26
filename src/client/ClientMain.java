@@ -195,6 +195,7 @@ public class ClientMain extends JFrame {
 		lobby.setLocation(getLocation()); // 같은 자리에 뜨게 한다
 		network.setLobbyView(lobby);
 		lobby.setVisible(true);
+		Res.fadeIn(lobby);
 		setVisible(false);
 		network.send(Protocol.ROOM_LIST_REQ); // 로비에 들어가면 방 목록부터 받는다 (protocol.md 1장)
 	}
@@ -209,6 +210,7 @@ public class ClientMain extends JFrame {
 	// 접속 후에 서버와 연결이 끊겼을 때
 	public void connectionLost() {
 		setVisible(true); // 로비·대기실에 있었으면 이 창이 숨겨져 있으므로 다시 보여 준다
+		Res.fadeIn(this);
 		showStatus("서버와 연결이 끊겼습니다. 다시 접속하세요.");
 		btnConnect.setEnabled(true);
 		txtUserName.setEnabled(true);

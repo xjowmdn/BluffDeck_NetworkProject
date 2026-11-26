@@ -15,6 +15,9 @@ import javax.swing.DefaultListCellRenderer;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComponent;
+import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
 import javax.swing.JComboBox;
@@ -186,6 +189,45 @@ public class Res {
 				label.setIcon(silver);
 			return label;
 		}
+	}
+
+	// ---------- 화면 전환 페이드 ----------
+	// 창 전체를 덮는 유리판(glass pane)에 어두운 막을 그리고, 스레드가 막을 점점 투명하게 만든다
+	public static class FadePane extends JComponent {
+		private static final long serialVersionUID = 1L;
+		// 페이드 스레드가 바꾸고 화면 스레드가 그릴 때 읽으므로 volatile (강의자료 07)
+		volatile int alpha = 255;
+
+		@Override
+		protected void paintComponent(Graphics g) {
+			g.setColor(new Color(10, 6, 8, alpha));
+			g.fillRect(0, 0, getWidth(), getHeight());
+		}
+	}
+
+	// 창을 보여 준 직후에 부른다. 약 0.2초 동안 어두운 막이 걷힌다
+	public static void fadeIn(JFrame frame) {
+		final FadePane pane = new FadePane();
+		frame.setGlassPane(pane);
+		pane.setVisible(true);
+		new Thread() {
+			public void run() {
+				for (int a = 255; a > 0; a -= 32) {
+					pane.alpha = a;
+					pane.repaint(); // repaint는 다른 스레드에서 불러도 된다
+					try {
+						Thread.sleep(25);
+					} catch (InterruptedException e) {
+						break;
+					}
+				}
+				SwingUtilities.invokeLater(new Runnable() {
+					public void run() {
+						pane.setVisible(false); // 막을 치워서 마우스 입력이 다시 아래 화면으로 가게 한다
+					}
+				});
+			}
+		}.start();
 	}
 
 	// ---------- 효과음 켜기·끄기 ----------
