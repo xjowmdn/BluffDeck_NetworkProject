@@ -13,6 +13,7 @@ import java.util.Vector;
 
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
+import javax.swing.JCheckBox;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JFrame;
@@ -326,6 +327,10 @@ public class GameView extends JFrame {
 		JScrollPane scrollPane = new JScrollPane(recordList);
 		scrollPane.setBounds(695, 32, 235, 225);
 		contentPane.add(scrollPane);
+
+		JCheckBox chkSound = Res.makeSoundCheck(); // 효과음 켜기·끄기 (임동욱 추가)
+		chkSound.setBounds(850, 8, 80, 22);
+		contentPane.add(chkSound);
 
 		// 배신자 모드(역할, 고발)와 채팅 (임동욱 추가)
 		String[] names = new String[boxes.size()];

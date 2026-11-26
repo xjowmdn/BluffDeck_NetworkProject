@@ -11,9 +11,12 @@ import java.awt.event.ActionListener;
 import java.io.File;
 
 import javax.swing.BorderFactory;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.event.ChangeEvent;
+import javax.swing.event.ChangeListener;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -149,6 +152,54 @@ public class Res {
 		container.add(board);
 	}
 
+	// ---------- 목록 한 줄을 칸 모양으로 그리기 ----------
+	// JList는 줄마다 이 클래스의 getListCellRendererComponent()로 그릴 라벨을 받아 간다.
+	// 글자 내용을 보고 아이콘을 붙인다: 게임 중인 방은 동화, 대기 중인 방과 방장은 금화, 다른 참가자는 은화
+	public static class RowRenderer extends DefaultListCellRenderer {
+		private static final long serialVersionUID = 1L;
+		private static final Color ROW_A = PAPER;
+		private static final Color ROW_B = new Color(222, 202, 156); // 한 줄씩 번갈아 색을 바꾼다
+		private ImageIcon gold = coin("GOLD");
+		private ImageIcon silver = coin("SILVER");
+		private ImageIcon busy = coin("BRONZE"); // 게임 중인 방
+
+		@Override
+		public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected,
+				boolean focus) {
+			JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focus);
+			String text = String.valueOf(value);
+			label.setFont(FONT_BOLD);
+			label.setForeground(INK);
+			label.setBackground(index % 2 == 0 ? ROW_A : ROW_B);
+			if (selected)
+				label.setBackground(GOLD);
+			label.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 2, 0, PAPER_DARK),
+					BorderFactory.createEmptyBorder(4, 8, 4, 8)));
+			label.setIconTextGap(10);
+			if (text.startsWith("("))
+				label.setIcon(null); // "(만들어진 방이 없습니다)" 같은 안내 줄
+			else if (text.contains("게임 중"))
+				label.setIcon(busy);
+			else if (text.contains("대기 중") || text.contains("(방장)"))
+				label.setIcon(gold);
+			else
+				label.setIcon(silver);
+			return label;
+		}
+	}
+
+	// ---------- 효과음 켜기·끄기 ----------
+	// 체크를 바꾸면 Sound.on이 바뀐다. 화면을 만들 때의 Sound.on으로 시작하므로 화면이 바뀌어도 상태가 이어진다
+	public static JCheckBox makeSoundCheck() {
+		final JCheckBox chk = new JCheckBox("효과음", Sound.on);
+		chk.addChangeListener(new ChangeListener() {
+			public void stateChanged(ChangeEvent e) {
+				Sound.on = chk.isSelected();
+			}
+		});
+		return chk;
+	}
+
 	// ---------- 화면 꾸미기 ----------
 
 	// 패널 안의 부품을 하나씩 돌면서 글꼴과 색을 바꾼다. 패널 안에 패널이 있으면 그 안도 바꾼다
@@ -162,6 +213,7 @@ public class Res {
 			} else if (c instanceof JCheckBox) {
 				JCheckBox chk = (JCheckBox) c;
 				chk.setOpaque(false);
+				chk.setFocusPainted(false);
 				chk.setForeground(CREAM);
 				chk.setFont(FONT_BOLD);
 			} else if (c instanceof JLabel) {

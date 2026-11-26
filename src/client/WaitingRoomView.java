@@ -60,6 +60,7 @@ public class WaitingRoomView extends JFrame {
 		contentPane.add(lblUsers);
 
 		JList<String> userList = new JList<String>(userModel);
+		userList.setCellRenderer(new Res.RowRenderer()); // 줄마다 아이콘이 있는 칸 모양
 		JScrollPane scrollPane = new JScrollPane(userList);
 		scrollPane.setBounds(40, 95, 400, 200);
 		contentPane.add(scrollPane);
@@ -85,6 +86,9 @@ public class WaitingRoomView extends JFrame {
 		lblStatus = new JLabel(" ");
 		lblStatus.setBounds(40, 430, 880, 30);
 		contentPane.add(lblStatus);
+		JCheckBox chkSound = Res.makeSoundCheck(); // 효과음 켜기·끄기
+		chkSound.setBounds(820, 26, 100, 26);
+		contentPane.add(chkSound);
 		Res.decorate(contentPane); // 글꼴과 색을 도트 그림에 맞춘다
 		Res.addBoard(contentPane, 26, 62, 428, 246); // 참가자 목록 뒤의 판
 		Res.addBoard(contentPane, 466, 84, 448, 350); // 설정·채팅 뒤의 판

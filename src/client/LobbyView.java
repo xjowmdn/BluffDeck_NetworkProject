@@ -67,6 +67,7 @@ public class LobbyView extends JFrame {
 
 		roomList = new JList<String>(listModel);
 		roomList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION); // 한 번에 한 방만 고른다
+		roomList.setCellRenderer(new Res.RowRenderer()); // 줄마다 아이콘이 있는 칸 모양
 		JScrollPane scrollPane = new JScrollPane(roomList);
 		scrollPane.setBounds(40, 95, 600, 320);
 		contentPane.add(scrollPane);
