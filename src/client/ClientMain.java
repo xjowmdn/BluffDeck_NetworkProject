@@ -1,7 +1,6 @@
 package client;
 
 import java.awt.EventQueue;
-import java.awt.Font;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
@@ -35,6 +34,9 @@ public class ClientMain extends JFrame {
 	private NetworkClient network; // 서버 연결 (접속 버튼을 누를 때 만든다)
 
 	public static void main(String[] args) {
+		// 도트 글꼴이 번지지 않게 글자 경계를 흐리게 하는 처리를 끈다
+		System.setProperty("awt.useSystemAAFontSettings", "off");
+		System.setProperty("swing.aatext", "false");
 		EventQueue.invokeLater(new Runnable() {
 			public void run() {
 				try {
@@ -53,13 +55,12 @@ public class ClientMain extends JFrame {
 		// 모든 화면을 960x540으로 고정한다 (한 화면에 4개를 띄워 시연, 계획서 4.3)
 		setBounds(100, 100, 960, 540);
 		setResizable(false);
-		contentPane = new JPanel();
+		contentPane = new Res.ImagePanel(Res.BACKGROUND); // 나무 벽 배경 그림
 		contentPane.setBorder(new EmptyBorder(5, 5, 5, 5));
 		setContentPane(contentPane);
 		contentPane.setLayout(null);
 
-		JLabel lblTitle = new JLabel("BLUFF DECK");
-		lblTitle.setFont(new Font("Dialog", Font.BOLD, 48));
+		JLabel lblTitle = new JLabel(Res.LOGO); // 제목은 도트 글자 그림
 		lblTitle.setHorizontalAlignment(SwingConstants.CENTER);
 		lblTitle.setBounds(230, 60, 500, 70);
 		contentPane.add(lblTitle);
@@ -104,6 +105,8 @@ public class ClientMain extends JFrame {
 		lblStatus.setHorizontalAlignment(SwingConstants.CENTER);
 		lblStatus.setBounds(180, 390, 600, 30);
 		contentPane.add(lblStatus);
+		Res.decorate(contentPane); // 글꼴과 색을 도트 그림에 맞춘다
+		Res.addBoard(contentPane, 300, 178, 360, 210); // 입력칸 뒤의 판
 
 		// 버튼을 누르거나 입력칸에서 Enter를 쳐도 접속하도록 같은 리스너를 붙인다
 		Myaction action = new Myaction();

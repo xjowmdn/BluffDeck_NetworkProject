@@ -47,7 +47,7 @@ public class LobbyView extends JFrame {
 		setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 		setBounds(100, 100, 960, 540);
 		setResizable(false);
-		contentPane = new JPanel();
+		contentPane = new Res.ImagePanel(Res.BACKGROUND); // 나무 벽 배경 그림
 		contentPane.setBorder(new EmptyBorder(5, 5, 5, 5));
 		setContentPane(contentPane);
 		contentPane.setLayout(null);
@@ -94,6 +94,9 @@ public class LobbyView extends JFrame {
 		lblStatus = new JLabel("방을 고르거나 새로 만드세요");
 		lblStatus.setBounds(40, 430, 880, 30);
 		contentPane.add(lblStatus);
+		Res.decorate(contentPane); // 글꼴과 색을 도트 그림에 맞춘다
+		Res.addBoard(contentPane, 26, 62, 628, 368); // 방 목록 뒤의 판
+		Res.addBoard(contentPane, 666, 84, 268, 270); // 방 만들기·입장 뒤의 판
 
 		Myaction action = new Myaction();
 		btnCreate.addActionListener(action);

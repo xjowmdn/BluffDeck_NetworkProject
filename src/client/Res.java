@@ -1,0 +1,231 @@
+package client;
+
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Image;
+import java.io.File;
+
+import javax.swing.BorderFactory;
+import javax.swing.ImageIcon;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.border.Border;
+import javax.swing.border.TitledBorder;
+
+// 여러 화면이 같이 쓰는 색상, 글꼴, 그림 (F14)
+// 그림은 images 폴더, 글꼴은 fonts 폴더에서 읽는다. Eclipse에서 실행하면 프로젝트 폴더가 기준 위치이다.
+// 그림은 1배 크기로 그린 도트를 정확히 2배로 키워 저장해 두었으므로, 화면에서는 크기를 바꾸지 않고 그대로 그린다.
+public class Res {
+
+	// ---------- 색상 (도트 그림과 같은 팔레트) ----------
+	public static final Color INK = new Color(26, 20, 34); // 테두리, 진한 글자
+	public static final Color CREAM = new Color(246, 236, 206); // 나무 위 글자
+	public static final Color PAPER = new Color(232, 214, 172); // 입력칸, 목록 배경
+	public static final Color PAPER_DARK = new Color(200, 168, 120);
+	public static final Color WOOD_DARK = new Color(40, 22, 16);
+	public static final Color WOOD = new Color(96, 58, 36);
+	public static final Color WOOD_MID = new Color(128, 82, 50); // 버튼
+	public static final Color WOOD_LIGHT = new Color(160, 108, 66);
+	public static final Color GOLD = new Color(252, 206, 82); // 제목
+	public static final Color GOLD_DARK = new Color(176, 104, 30);
+	public static final Color RED = new Color(190, 52, 58);
+	public static final Color GREEN = new Color(84, 170, 96);
+	public static final Color FELT = new Color(20, 62, 58);
+
+	// ---------- 글꼴: Galmuri11 (도트 글꼴, SIL OFL 1.1) ----------
+	// 도트 글꼴은 12의 배수 크기에서 선명하게 보인다
+	private static final Font BASE = loadFont("fonts/Galmuri11.ttf");
+	private static final Font BASE_BOLD = loadFont("fonts/Galmuri11-Bold.ttf");
+	public static final Font FONT_NORMAL = BASE.deriveFont(12f);
+	public static final Font FONT_BOLD = BASE_BOLD.deriveFont(12f);
+	public static final Font FONT_TITLE = BASE_BOLD.deriveFont(24f);
+	public static final Font FONT_BIG = BASE_BOLD.deriveFont(48f);
+
+	// ---------- 그림 ----------
+	public static final Image BACKGROUND = new ImageIcon("images/background.png").getImage(); // 960x540
+	public static final ImageIcon LOGO = new ImageIcon("images/logo.png"); // 제목 글자
+	public static final Image TABLE = new ImageIcon("images/table.png").getImage(); // 670x166
+	public static final ImageIcon CARD_BACK = new ImageIcon("images/card_back.png"); // 72x104
+	public static final ImageIcon MINI_BACK = new ImageIcon("images/mini_back.png"); // 30x42
+
+	// 카드 코드(GOLD, SILVER, BRONZE, WILD)로 그림을 찾는다. 파일 이름은 코드를 소문자로 바꾼 것
+	public static ImageIcon card(String code) {
+		return new ImageIcon("images/card_" + code.toLowerCase() + ".png"); // 72x104
+	}
+
+	public static ImageIcon mini(String code) {
+		return new ImageIcon("images/mini_" + code.toLowerCase() + ".png"); // 30x42
+	}
+
+	public static ImageIcon coin(String code) {
+		return new ImageIcon("images/coin_" + code.toLowerCase() + ".png"); // 32x32
+	}
+
+	// 글꼴 파일을 읽는다. 파일이 없으면 기본 글꼴로 대신한다
+	private static Font loadFont(String path) {
+		try {
+			return Font.createFont(Font.TRUETYPE_FONT, new File(path));
+		} catch (Exception e) {
+			System.out.println("글꼴을 읽지 못함: " + path);
+			return new Font("Dialog", Font.PLAIN, 12);
+		}
+	}
+
+	// ---------- 배경 그림을 그리는 패널 (contentPane으로 쓴다) ----------
+	public static class ImagePanel extends JPanel {
+		private static final long serialVersionUID = 1L;
+		private Image image;
+
+		public ImagePanel(Image image) {
+			this.image = image;
+		}
+
+		@Override
+		protected void paintComponent(Graphics g) {
+			super.paintComponent(g);
+			g.drawImage(image, 0, 0, this);
+		}
+	}
+
+	// ---------- 내용 묶음 뒤에 까는 판 ----------
+	// 나무 배경 위에서 글자가 잘 읽히도록 어두운 판을 깔고, 도트 느낌의 테두리와 모서리 장식을 그린다
+	public static class Board extends JPanel {
+		private static final long serialVersionUID = 1L;
+
+		public Board() {
+			setOpaque(false);
+			setLayout(null);
+		}
+
+		@Override
+		protected void paintComponent(Graphics g) {
+			int w = getWidth();
+			int h = getHeight();
+			g.setColor(new Color(18, 10, 10, 215)); // 살짝 비치는 어두운 판
+			g.fillRect(2, 2, w - 4, h - 4);
+			g.setColor(INK);
+			g.drawRect(0, 0, w - 1, h - 1);
+			g.drawRect(1, 1, w - 3, h - 3);
+			g.setColor(WOOD_LIGHT);
+			g.drawRect(4, 4, w - 9, h - 9);
+			// 네 모서리 금장
+			int[][] corner = { { 0, 0 }, { w - 8, 0 }, { 0, h - 8 }, { w - 8, h - 8 } };
+			for (int i = 0; i < corner.length; i++) {
+				g.setColor(GOLD_DARK);
+				g.fillRect(corner[i][0], corner[i][1], 8, 8);
+				g.setColor(GOLD);
+				g.fillRect(corner[i][0] + 2, corner[i][1] + 2, 4, 4);
+			}
+		}
+	}
+
+	// 판을 만들어 맨 뒤에 붙인다. 먼저 add 한 부품이 위에 그려지므로 다른 부품을 다 붙인 뒤에 부른다
+	public static void addBoard(Container container, int x, int y, int w, int h) {
+		Board board = new Board();
+		board.setBounds(x, y, w, h);
+		container.add(board);
+	}
+
+	// ---------- 화면 꾸미기 ----------
+
+	// 패널 안의 부품을 하나씩 돌면서 글꼴과 색을 바꾼다. 패널 안에 패널이 있으면 그 안도 바꾼다
+	// 화면을 다 만든 뒤에 한 번 부르면 된다.
+	public static void decorate(Container container) {
+		Component[] list = container.getComponents();
+		for (int i = 0; i < list.length; i++) {
+			Component c = list[i];
+			if (c instanceof JButton) {
+				styleButton((JButton) c);
+			} else if (c instanceof JCheckBox) {
+				JCheckBox chk = (JCheckBox) c;
+				chk.setOpaque(false);
+				chk.setForeground(CREAM);
+				chk.setFont(FONT_BOLD);
+			} else if (c instanceof JLabel) {
+				styleLabel((JLabel) c);
+			} else if (c instanceof JTextField) {
+				JTextField txt = (JTextField) c;
+				txt.setFont(FONT_NORMAL);
+				txt.setBackground(PAPER);
+				txt.setForeground(INK);
+				txt.setCaretColor(INK);
+				txt.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(INK, 2),
+						BorderFactory.createEmptyBorder(2, 6, 2, 6)));
+			} else if (c instanceof JScrollPane) {
+				JScrollPane sp = (JScrollPane) c;
+				sp.setBorder(BorderFactory.createLineBorder(INK, 2));
+				sp.getViewport().setBackground(PAPER);
+				styleView(sp.getViewport().getView());
+			} else if (c instanceof JComboBox) {
+				c.setFont(FONT_NORMAL);
+			} else if (c instanceof Board) {
+				// 판은 그대로 둔다
+			} else if (c instanceof JPanel) {
+				JPanel panel = (JPanel) c;
+				panel.setOpaque(false); // 뒤의 나무 배경이 보이게 한다
+				Border border = panel.getBorder();
+				if (border instanceof TitledBorder) {
+					TitledBorder tb = (TitledBorder) border;
+					tb.setTitleColor(GOLD);
+					tb.setTitleFont(FONT_BOLD);
+					tb.setBorder(BorderFactory.createLineBorder(WOOD_LIGHT, 2));
+				}
+				decorate(panel);
+			}
+		}
+	}
+
+	// 나무 판자 모양 버튼: 위·왼쪽은 밝게, 아래·오른쪽은 어둡게 테두리를 그려 튀어나와 보이게 한다
+	public static void styleButton(JButton b) {
+		b.setFont(FONT_BOLD);
+		b.setForeground(CREAM);
+		b.setBackground(WOOD_MID);
+		b.setContentAreaFilled(false); // 운영체제 기본 버튼 모양 대신
+		b.setOpaque(true); // setBackground 색으로 칠한다
+		b.setFocusPainted(false);
+		Border bevel = BorderFactory.createMatteBorder(2, 2, 0, 0, WOOD_LIGHT);
+		Border shadow = BorderFactory.createMatteBorder(0, 0, 3, 2, WOOD_DARK);
+		b.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(INK, 2),
+				BorderFactory.createCompoundBorder(shadow, bevel)));
+	}
+
+	// 글자 크기는 원래 크기에 맞춰 12, 24, 48 중 하나로 바꾼다. 큰 글자는 제목이므로 금색
+	private static void styleLabel(JLabel l) {
+		int size = l.getFont().getSize();
+		if (size >= 40) {
+			l.setFont(FONT_BIG);
+			l.setForeground(GOLD);
+		} else if (size >= 20) {
+			l.setFont(FONT_TITLE);
+			l.setForeground(GOLD);
+		} else {
+			l.setFont(FONT_BOLD);
+			l.setForeground(CREAM);
+		}
+	}
+
+	// 스크롤 안의 목록, 채팅창
+	private static void styleView(Component view) {
+		if (view == null)
+			return;
+		view.setFont(FONT_NORMAL);
+		view.setBackground(PAPER);
+		view.setForeground(INK);
+		if (view instanceof JList) {
+			((JList<?>) view).setSelectionBackground(GOLD);
+			((JList<?>) view).setSelectionForeground(INK);
+		}
+		if (view instanceof JTextArea)
+			((JTextArea) view).setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
+	}
+}

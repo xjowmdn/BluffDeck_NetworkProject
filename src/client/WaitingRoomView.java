@@ -45,7 +45,7 @@ public class WaitingRoomView extends JFrame {
 		setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 		setBounds(100, 100, 960, 540);
 		setResizable(false);
-		contentPane = new JPanel();
+		contentPane = new Res.ImagePanel(Res.BACKGROUND); // 나무 벽 배경 그림
 		contentPane.setBorder(new EmptyBorder(5, 5, 5, 5));
 		setContentPane(contentPane);
 		contentPane.setLayout(null);
@@ -85,6 +85,9 @@ public class WaitingRoomView extends JFrame {
 		lblStatus = new JLabel(" ");
 		lblStatus.setBounds(40, 430, 880, 30);
 		contentPane.add(lblStatus);
+		Res.decorate(contentPane); // 글꼴과 색을 도트 그림에 맞춘다
+		Res.addBoard(contentPane, 26, 62, 428, 246); // 참가자 목록 뒤의 판
+		Res.addBoard(contentPane, 466, 84, 448, 350); // 설정·채팅 뒤의 판
 
 		Myaction action = new Myaction();
 		chkTraitor.addActionListener(action);

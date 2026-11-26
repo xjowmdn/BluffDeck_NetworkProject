@@ -6,10 +6,19 @@
 형식: 파일 경로 | 출처(사이트, 제작자) | 링크 | 라이선스 | 비고
 
 [이미지]
-(아직 없음)
+(아직 없음. 지금 쓰는 그림은 모두 아래 [직접 제작])
+
+[글꼴]
+fonts/Galmuri11.ttf, fonts/Galmuri11-Bold.ttf | Galmuri (갈무리), 제작: Lee Minseo (quiple) | https://github.com/quiple/galmuri | SIL Open Font License 1.1 | 원본 그대로 사용, 라이선스 원문은 fonts/OFL.txt
 
 [소리]
 (아직 없음)
 
 [직접 제작]
-(아직 없음)
+images/card_gold.png, card_silver.png, card_bronze.png, card_wild.png | 임동욱 | - | 팀 제작 | 카드 앞면. 36x52 도트를 2배로 키움 (72x104)
+images/card_back.png | 임동욱 | - | 팀 제작 | 카드 뒷면 (72x104)
+images/mini_*.png | 임동욱 | - | 팀 제작 | 테이블 위 작은 카드 (30x42)
+images/coin_*.png | 임동욱 | - | 팀 제작 | 동전·보석 아이콘 (32x32)
+images/table.png | 임동욱 | - | 팀 제작 | 게임 테이블 (670x166)
+images/background.png | 임동욱 | - | 팀 제작 | 배 안 나무 벽 배경 (960x540)
+images/logo.png | 임동욱 | - | 팀 제작 | 제목 글자 (Galmuri11 Bold로 쓴 뒤 도트로 다듬음)

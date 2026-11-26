@@ -57,8 +57,10 @@ src/
             GameView(게임 화면)                                      ← 있음
             TraitorPanel(게임 화면의 역할 표시·고발 칸),
             ChatPanel(대기실·게임 화면의 채팅·이모티콘 칸)            ← 있음
+            Res(공용 색상·글꼴·그림, 화면 꾸미기)                     ← 있음
             ResultView(결과 화면. GameView 안에 붙는 패널)            ← 있음
-images/     카드·테이블·아이템·룰렛 이미지                            ← 예정
+images/     카드·동전·테이블·배경·제목 그림 (도트, 2배 크기로 저장)   ← 있음 (룰렛·아이템은 예정)
+fonts/      Galmuri11 도트 글꼴과 라이선스(OFL.txt)                    ← 있음
 docs/       계획서, rules.md, protocol.md
 .project, .classpath, .settings/   Eclipse 프로젝트 설정 (같이 올림)
 ```
@@ -103,6 +105,21 @@ docs/       계획서, rules.md, protocol.md
 | 탈락·나감 | `removePlayer(닉네임)` |
 | 엿보기 | `peekCard(닉네임)`의 카드 1장을 쓴 본인에게만 `PEEK_RESULT`로 전송 |
 | 강제 검사·라운드 종료 판단 | `countHolders()`, `getHandCount(닉네임)` |
+
+## 그림·글꼴 쓰는 법 (client/Res)
+
+| 쓰는 곳 | 코드 | 설명 |
+|---|---|---|
+| 글꼴 | `Res.FONT_NORMAL`, `Res.FONT_BOLD` (12), `Res.FONT_TITLE` (24), `Res.FONT_BIG` (48) | Galmuri11 도트 글꼴. 12의 배수 크기에서 선명함 |
+| 색 | `Res.INK`, `Res.CREAM`, `Res.GOLD`, `Res.WOOD_MID` 등 | 그림과 같은 팔레트 |
+| 카드 | `Res.card("GOLD")`, `Res.CARD_BACK` (72x104), `Res.mini("GOLD")`, `Res.MINI_BACK` (30x42) | 카드 코드를 그대로 넣으면 됨 |
+| 동전 | `Res.coin("GOLD")` (32x32) | 테이블 카드 표시 등 |
+| 배경 | `new Res.ImagePanel(Res.BACKGROUND)`, `Res.TABLE` (670x166) | contentPane이나 테이블 패널에 그림 |
+| 꾸미기 | `Res.decorate(contentPane)`, `Res.addBoard(contentPane, x, y, w, h)` | 화면을 다 만든 뒤 한 번 부르면 라벨·버튼·입력칸 모양이 바뀜. 판은 마지막에 붙임 |
+
+- 그림은 1배 도트를 정확히 2배로 키워 저장했으므로 화면에서 크기를 바꾸지 않고 그대로 씁니다. 새 그림도 같은 방식(2배)으로 맞춥니다.
+- 그림·글꼴은 프로젝트 폴더 기준 상대 경로(`images/...`, `fonts/...`)로 읽습니다. Eclipse에서 실행하면 그대로 됩니다.
+- 그림을 추가하면 `credits.txt`에 한 줄 적습니다.
 
 ## 작업 규칙
 
