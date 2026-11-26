@@ -147,7 +147,7 @@ public class GameView extends JFrame {
 		contentPane.add(resultView);
 		// 판은 다른 부품을 다 붙인 뒤에 붙여야 맨 뒤에 그려진다 (임동욱 추가)
 		Res.addBoard(contentPane, 4, 280, 682, 212); // 손패·버튼 뒤
-		Res.addBoard(contentPane, 688, 4, 250, 490); // 기록·배신자·채팅 뒤
+		Res.addBoard(contentPane, 684, 2, 254, 492); // 기록·배신자·채팅 뒤
 
 		// 게임 중에 X 버튼으로 창을 닫으면 서버에 LOGOUT을 보낸다 (서버가 탈락 처리)
 		// 게임이 끝난 뒤에는 대기실로 버튼과 똑같이 대기실로 돌아간다
@@ -362,7 +362,7 @@ public class GameView extends JFrame {
 			setBackground(COLOR_BOX);
 			if (name.equals(userName)) // 내 칸은 색으로 구분한다
 				setBackground(COLOR_MY_BOX);
-			setBorder(BorderFactory.createLineBorder(COLOR_LINE));
+			setTurn(false); // 테두리 (임동욱 수정: 카드처럼 두 겹)
 
 			JLabel lblName = new JLabel(name);
 			lblName.setFont(FONT_BOLD);
@@ -406,10 +406,13 @@ public class GameView extends JFrame {
 
 		// 지금 차례인 사람이면 두꺼운 테두리로 표시한다
 		void setTurn(boolean turn) {
+			// 바깥은 진한 선, 안쪽은 차례일 때 금색 두꺼운 선, 아니면 종이색 선 (임동욱 수정)
 			if (turn)
-				setBorder(BorderFactory.createLineBorder(COLOR_TURN, 4));
+				setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(COLOR_LINE, 2),
+						BorderFactory.createLineBorder(COLOR_TURN, 3)));
 			else
-				setBorder(BorderFactory.createLineBorder(COLOR_LINE));
+				setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(COLOR_LINE, 2),
+						BorderFactory.createLineBorder(Res.PAPER_DARK, 2)));
 		}
 	}
 
