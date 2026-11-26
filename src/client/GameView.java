@@ -2,6 +2,7 @@ package client;
 
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
@@ -33,25 +34,25 @@ public class GameView extends JFrame {
 	private static final String[] ITEM_KINDS = { Protocol.PEEK, Protocol.REVERSE, Protocol.RELOAD };
 	private static final int MAX_PLAY = 3; // 한 번에 낼 수 있는 최대 장수 (rules.md 2.2)
 
-	// 색과 글꼴 (공용 클래스가 정해지기 전까지 여기에 둔다)
-	private static final Color COLOR_TABLE = new Color(214, 232, 214); // 테이블 배경
-	private static final Color COLOR_BOX = new Color(245, 240, 228); // 플레이어 칸 배경
-	private static final Color COLOR_MY_BOX = new Color(222, 232, 246); // 내 칸 배경
-	private static final Color COLOR_LINE = new Color(150, 140, 120); // 테두리
-	private static final Color COLOR_PICK = new Color(200, 40, 40); // 고른 카드 테두리
-	private static final Color COLOR_TURN = new Color(230, 130, 20); // 지금 차례인 사람의 테두리
-	private static final Color COLOR_SAFE = new Color(30, 130, 60); // 안전
-	private static final Color COLOR_DEAD = new Color(190, 30, 30); // 룰렛 탈락
-	private static final Color COLOR_LEFT = new Color(120, 120, 120); // 연결 끊김
-	private static final Color COLOR_OUT_BOX = new Color(215, 215, 215); // 빠진 사람의 칸 배경
-	private static final Color COLOR_BACK = new Color(90, 100, 130); // 카드 뒷면
+	// 색과 글꼴: 공용 클래스 Res의 팔레트와 도트 글꼴을 쓴다 (임동욱 수정)
+	private static final Color COLOR_BOX = Res.PAPER; // 플레이어 칸 배경 (카드와 같은 종이색)
+	private static final Color COLOR_MY_BOX = new Color(250, 228, 160); // 내 칸 배경
+	private static final Color COLOR_LINE = Res.INK; // 테두리
+	private static final Color COLOR_TURN = Res.GOLD; // 지금 차례인 사람의 테두리
+	private static final Color COLOR_SAFE = Res.GREEN; // 안전
+	private static final Color COLOR_DEAD = Res.RED; // 룰렛 탈락
+	private static final Color COLOR_LEFT = new Color(120, 112, 100); // 연결 끊김
+	private static final Color COLOR_OUT_BOX = Res.PAPER_DARK; // 빠진 사람의 칸 배경
+	private static final Color COLOR_TEXT = Res.CREAM; // 테이블·나무 위 글자
 	private static final Color COLOR_GOLD = new Color(255, 221, 110);
 	private static final Color COLOR_SILVER = new Color(214, 220, 228);
 	private static final Color COLOR_BRONZE = new Color(224, 170, 120);
 	private static final Color COLOR_WILD = new Color(206, 178, 236);
-	private static final Font FONT_TITLE = new Font("Dialog", Font.BOLD, 18);
-	private static final Font FONT_BOLD = new Font("Dialog", Font.BOLD, 13);
-	private static final Font FONT_NORMAL = new Font("Dialog", Font.PLAIN, 12);
+	private static final Font FONT_TITLE = Res.FONT_TITLE;
+	private static final Font FONT_BOLD = Res.FONT_BOLD;
+	private static final Font FONT_NORMAL = Res.FONT_NORMAL;
+	private static final int CARD_Y = 316; // 손패 카드의 위치. 고른 카드는 PICK_UP만큼 위로 올린다 (임동욱 추가)
+	private static final int PICK_UP = 12;
 
 	private JPanel contentPane;
 	private Vector<PlayerBox> boxes = new Vector<PlayerBox>(); // 처음 턴 순서대로 (나 포함)
@@ -119,7 +120,7 @@ public class GameView extends JFrame {
 		setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 		setBounds(100, 100, 960, 540);
 		setResizable(false);
-		contentPane = new JPanel();
+		contentPane = new Res.ImagePanel(Res.BACKGROUND); // 나무 벽 배경 그림 (임동욱 수정)
 		contentPane.setBorder(new EmptyBorder(5, 5, 5, 5));
 		setContentPane(contentPane);
 		contentPane.setLayout(null);
@@ -128,11 +129,16 @@ public class GameView extends JFrame {
 		makeTable();
 		makeHand();
 		makeSide();
+		// 도트 글꼴·색 적용과 뒤에 까는 판 (임동욱 추가). 플레이어 칸은 decorate가 바꾸지 않는다
+		Res.decorate(contentPane);
 
 		resultView = new ResultView(this); // GAME_OVER를 받을 때까지 숨겨 둔다
 		resultView.setBounds(10, 112, 670, 343);
 		resultView.setVisible(false);
 		contentPane.add(resultView);
+		// 판은 다른 부품을 다 붙인 뒤에 붙여야 맨 뒤에 그려진다 (임동욱 추가)
+		Res.addBoard(contentPane, 4, 280, 682, 212); // 손패·버튼 뒤
+		Res.addBoard(contentPane, 688, 4, 250, 490); // 기록·배신자·채팅 뒤
 
 		// 게임 중에 X 버튼으로 창을 닫으면 서버에 LOGOUT을 보낸다 (서버가 탈락 처리)
 		// 게임이 끝난 뒤에는 대기실로 버튼과 똑같이 대기실로 돌아간다
@@ -172,11 +178,9 @@ public class GameView extends JFrame {
 
 	// 가운데 테이블과 안내 문구
 	private void makeTable() {
-		table = new JPanel();
+		table = new Res.ImagePanel(Res.TABLE); // 나무 테두리와 펠트 그림 (임동욱 수정)
 		table.setLayout(null);
-		table.setBackground(COLOR_TABLE);
-		table.setBorder(BorderFactory.createLineBorder(COLOR_LINE));
-		table.setBounds(10, 112, 670, 165);
+		table.setBounds(10, 112, 670, 166);
 		contentPane.add(table);
 
 		lblRound = new JLabel("라운드 -");
@@ -191,7 +195,7 @@ public class GameView extends JFrame {
 
 		lblTableCard = new JLabel("-");
 		lblTableCard.setFont(FONT_TITLE);
-		lblTableCard.setBounds(15, 78, 130, 30);
+		lblTableCard.setBounds(15, 74, 150, 36);
 		table.add(lblTableCard);
 
 		lblPile = new JLabel("낸 카드 없음");
@@ -217,10 +221,10 @@ public class GameView extends JFrame {
 		table.add(lblRouletteResult);
 
 		for (int i = 0; i < MAX_PLAY; i++) {
-			lblBacks[i] = makeCardLabel(245 + i * 62, 34);
-			lblBacks[i].setBackground(COLOR_BACK);
+			lblBacks[i] = makeCardLabel(287 + i * 34, 36);
+			lblBacks[i].setIcon(Res.MINI_BACK); // 낸 카드는 뒷면 그림 (임동욱 수정)
 			table.add(lblBacks[i]);
-			lblFronts[i] = makeCardLabel(245 + i * 62, 111);
+			lblFronts[i] = makeCardLabel(287 + i * 34, 112);
 			table.add(lblFronts[i]);
 		}
 
@@ -243,14 +247,10 @@ public class GameView extends JFrame {
 		contentPane.add(lblNotice);
 	}
 
-	// 테이블 위의 카드 한 장. 보여 줄 때만 setVisible(true)
+	// 테이블 위의 작은 카드 한 장(30x42 그림). 보여 줄 때만 setVisible(true) (임동욱 수정)
 	private JLabel makeCardLabel(int x, int y) {
 		JLabel label = new JLabel("");
-		label.setFont(FONT_BOLD);
-		label.setHorizontalAlignment(SwingConstants.CENTER);
-		label.setOpaque(true); // 배경색이 보이게 한다
-		label.setBorder(BorderFactory.createLineBorder(COLOR_LINE));
-		label.setBounds(x, y, 56, 44);
+		label.setBounds(x, y, 30, 42);
 		label.setVisible(false);
 		return label;
 	}
@@ -259,8 +259,11 @@ public class GameView extends JFrame {
 	private void makeHand() {
 		for (int i = 0; i < HAND_SIZE; i++) {
 			btnCards[i] = new JButton("");
-			btnCards[i].setFont(FONT_BOLD);
-			btnCards[i].setBounds(170 + i * 78, 310, 72, 105);
+			btnCards[i].setBounds(170 + i * 78, CARD_Y, 72, 104); // 카드 그림 크기 (임동욱 수정)
+			btnCards[i].setContentAreaFilled(false); // 버튼 모양 없이 그림만 보이게 한다
+			btnCards[i].setBorderPainted(false);
+			btnCards[i].setFocusPainted(false);
+			btnCards[i].setMargin(new Insets(0, 0, 0, 0));
 			btnCards[i].setVisible(false); // HAND를 받으면 카드 수만큼 보여 준다
 			btnCards[i].addActionListener(new CardAction(i));
 			contentPane.add(btnCards[i]);
@@ -268,7 +271,7 @@ public class GameView extends JFrame {
 
 		lblPeek = new JLabel(" ");
 		lblPeek.setFont(FONT_BOLD);
-		lblPeek.setBounds(170, 420, 384, 34);
+		lblPeek.setBounds(170, 424, 384, 30);
 		contentPane.add(lblPeek);
 
 		btnPlay = new JButton("카드 내기");
@@ -567,6 +570,7 @@ public class GameView extends JFrame {
 	private void roundStart(String roundNo, String tableCard) {
 		lblRound.setText("라운드 " + roundNo);
 		lblTableCard.setText(cardName(tableCard));
+		lblTableCard.setIcon(Res.coin(tableCard)); // 동전 그림과 함께 (임동욱 추가)
 		recordModel.clear(); // 기록은 이번 라운드 것만 보여 준다
 		showNotice("라운드 " + roundNo + " 시작");
 		clearPile();
@@ -606,12 +610,13 @@ public class GameView extends JFrame {
 				btnCards[i].setVisible(false);
 				continue;
 			}
-			btnCards[i].setText(cardName(hand.get(i)));
-			btnCards[i].setBackground(cardColor(hand.get(i)));
+			// 카드 그림을 넣고, 고른 카드는 위로 들어 올린다 (임동욱 수정)
+			btnCards[i].setIcon(Res.card(hand.get(i)));
+			btnCards[i].setToolTipText(cardName(hand.get(i)));
 			if (picked[i])
-				btnCards[i].setBorder(BorderFactory.createLineBorder(COLOR_PICK, 4));
+				btnCards[i].setLocation(170 + i * 78, CARD_Y - PICK_UP);
 			else
-				btnCards[i].setBorder(BorderFactory.createLineBorder(COLOR_LINE));
+				btnCards[i].setLocation(170 + i * 78, CARD_Y);
 			btnCards[i].setVisible(true);
 		}
 	}
@@ -683,8 +688,7 @@ public class GameView extends JFrame {
 		addRecord(record);
 		for (int i = 0; i < MAX_PLAY; i++) {
 			if (i < list.length) {
-				lblFronts[i].setText(cardName(list[i]));
-				lblFronts[i].setBackground(cardColor(list[i]));
+				lblFronts[i].setIcon(Res.mini(list[i])); // 뒤집힌 카드 그림 (임동욱 수정)
 			}
 			lblFronts[i].setVisible(i < list.length);
 		}
@@ -696,7 +700,7 @@ public class GameView extends JFrame {
 		if (remain <= HURRY_SECONDS)
 			lblTimer.setForeground(COLOR_DEAD);
 		else
-			lblTimer.setForeground(Color.BLACK);
+			lblTimer.setForeground(COLOR_TEXT); // 펠트 위 글자색 (임동욱 수정)
 	}
 
 	private void safe(String name) {
@@ -827,7 +831,7 @@ public class GameView extends JFrame {
 		endTurn();
 		showTurnBox("");
 		lblTimer.setText("-");
-		lblTimer.setForeground(Color.BLACK);
+		lblTimer.setForeground(COLOR_TEXT);
 	}
 
 	// 게임 종료. 테이블과 손패 자리를 치우고 결과를 보여 준다. 라운드 기록은 볼 수 있게 그대로 둔다

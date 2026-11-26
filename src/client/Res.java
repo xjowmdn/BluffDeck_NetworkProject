@@ -168,18 +168,16 @@ public class Res {
 				styleView(sp.getViewport().getView());
 			} else if (c instanceof JComboBox) {
 				c.setFont(FONT_NORMAL);
-			} else if (c instanceof Board) {
-				// 판은 그대로 둔다
-			} else if (c instanceof JPanel) {
+			} else if (c instanceof ImagePanel) {
+				decorate((ImagePanel) c); // 그림 패널(테이블) 안의 글자도 바꾼다
+			} else if (c instanceof JPanel && ((JPanel) c).getBorder() instanceof TitledBorder) {
+				// 제목 테두리가 있는 패널(채팅, 배신자 칸)만 바꾼다. 플레이어 칸처럼 색이 정해진 패널은 그대로 둔다
 				JPanel panel = (JPanel) c;
-				panel.setOpaque(false); // 뒤의 나무 배경이 보이게 한다
-				Border border = panel.getBorder();
-				if (border instanceof TitledBorder) {
-					TitledBorder tb = (TitledBorder) border;
-					tb.setTitleColor(GOLD);
-					tb.setTitleFont(FONT_BOLD);
-					tb.setBorder(BorderFactory.createLineBorder(WOOD_LIGHT, 2));
-				}
+				panel.setOpaque(false); // 뒤의 배경이 보이게 한다
+				TitledBorder tb = (TitledBorder) panel.getBorder();
+				tb.setTitleColor(GOLD);
+				tb.setTitleFont(FONT_BOLD);
+				tb.setBorder(BorderFactory.createLineBorder(WOOD_LIGHT, 2));
 				decorate(panel);
 			}
 		}
