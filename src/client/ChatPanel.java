@@ -1,6 +1,5 @@
 package client;
 
-import java.awt.Font;
 import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -39,16 +38,16 @@ public class ChatPanel extends JPanel {
 		textArea.setEditable(false);
 		textArea.setLineWrap(true); // 긴 채팅은 가로 스크롤 대신 줄을 바꾼다
 		JScrollPane scrollPane = new JScrollPane(textArea);
-		scrollPane.setBounds(8, 18, width - 16, height - 82);
+		scrollPane.setBounds(8, 18, width - 16, height - 92);
 		add(scrollPane);
 
 		Myaction action = new Myaction();
 		int emojiW = (width - 16) / EMOJI_NAMES.length;
 		for (int i = 0; i < EMOJI_NAMES.length; i++) {
-			btnEmoji[i] = new JButton(EMOJI_NAMES[i]);
-			btnEmoji[i].setFont(new Font("Dialog", Font.PLAIN, 11));
-			btnEmoji[i].setMargin(new Insets(0, 0, 0, 0)); // 버튼이 좁아서 글자 둘레 여백을 없앤다
-			btnEmoji[i].setBounds(8 + i * emojiW, height - 60, emojiW - 2, 24);
+			btnEmoji[i] = new JButton(Res.emoji(i)); // 도트 이모티콘 그림
+			btnEmoji[i].setToolTipText(EMOJI_NAMES[i]);
+			btnEmoji[i].setMargin(new Insets(0, 0, 0, 0)); // 버튼이 좁아서 그림 둘레 여백을 없앤다
+			btnEmoji[i].setBounds(8 + i * emojiW, height - 70, emojiW - 2, 34);
 			btnEmoji[i].addActionListener(action);
 			add(btnEmoji[i]);
 		}

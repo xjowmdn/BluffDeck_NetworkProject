@@ -224,8 +224,10 @@ public class NetworkClient {
 				break;
 			if (waitingRoomView != null)
 				waitingRoomView.getChatPanel().addEmoji(args[1], args[2]);
-			if (gameView != null)
+			if (gameView != null) {
 				gameView.getChatPanel().addEmoji(args[1], args[2]);
+				gameView.showEmoji(args[1], args[2]); // 보낸 사람 자리에도 띄운다
+			}
 			break;
 		default:
 			break;

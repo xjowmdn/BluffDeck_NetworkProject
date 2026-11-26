@@ -25,13 +25,14 @@ public class ResultView extends JPanel {
 	private static final int[] COL_W = { 50, 150, 145, 65, 205 };
 	private static final String[] COL_NAME = { "순위", "닉네임", "결과", "룰렛", "쓴 아이템" };
 
-	private static final Color COLOR_BACK = new Color(245, 240, 228);
-	private static final Color COLOR_LINE = new Color(150, 140, 120);
-	private static final Color COLOR_FIRST = new Color(30, 130, 60); // 1위 글자색
-	private static final Font FONT_WINNER = new Font("Dialog", Font.BOLD, 26);
-	private static final Font FONT_REASON = new Font("Dialog", Font.BOLD, 18);
-	private static final Font FONT_HEAD = new Font("Dialog", Font.BOLD, 13);
-	private static final Font FONT_ROW = new Font("Dialog", Font.PLAIN, 13);
+	// 색과 글꼴: 공용 클래스 Res의 팔레트와 도트 글꼴 (임동욱 수정)
+	private static final Color COLOR_BACK = new Color(30, 18, 14);
+	private static final Color COLOR_LINE = Res.GOLD_DARK;
+	private static final Color COLOR_FIRST = Res.GOLD; // 1위 글자색
+	private static final Font FONT_WINNER = Res.FONT_BIG;
+	private static final Font FONT_REASON = Res.FONT_TITLE;
+	private static final Font FONT_HEAD = Res.FONT_BOLD;
+	private static final Font FONT_ROW = Res.FONT_NORMAL;
 
 	private GameView gameView; // 버튼을 누르면 화면을 바꿔 줄 곳
 	private JLabel lblWinner;
@@ -44,12 +45,13 @@ public class ResultView extends JPanel {
 		this.gameView = gameView;
 		setLayout(null);
 		setBackground(COLOR_BACK);
-		setBorder(BorderFactory.createLineBorder(COLOR_LINE));
+		setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(Res.INK, 2),
+				BorderFactory.createLineBorder(COLOR_LINE, 2))); // 도트 느낌의 두 겹 테두리 (임동욱 수정)
 
 		lblWinner = new JLabel("");
 		lblWinner.setFont(FONT_WINNER);
 		lblWinner.setHorizontalAlignment(SwingConstants.CENTER);
-		lblWinner.setBounds(10, 18, 650, 38);
+		lblWinner.setBounds(10, 10, 650, 56);
 		add(lblWinner);
 
 		lblReason = new JLabel("");
@@ -81,6 +83,7 @@ public class ResultView extends JPanel {
 		btnLeave.setBounds(345, 285, 130, 38);
 		btnLeave.addActionListener(action);
 		add(btnLeave);
+		Res.decorate(this); // 글자는 크림색, 버튼은 나무 판자 모양 (임동욱 추가)
 	}
 
 	class Myaction implements ActionListener {

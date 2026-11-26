@@ -21,4 +21,5 @@ images/mini_*.png | 임동욱 | - | 팀 제작 | 테이블 위 작은 카드 (30
 images/coin_*.png | 임동욱 | - | 팀 제작 | 동전·보석 아이콘 (32x32)
 images/table.png | 임동욱 | - | 팀 제작 | 게임 테이블 (670x166)
 images/background.png | 임동욱 | - | 팀 제작 | 배 안 나무 벽 배경 (960x540)
+images/emoji_0.png ~ emoji_5.png | 임동욱 | - | 팀 제작 | 이모티콘 6종 (ㅋㅋ, 헉!, 의심, ㅠㅠ, 믿어, 굿) (32x32)
 images/logo.png | 임동욱 | - | 팀 제작 | 제목 글자 (Galmuri11 Bold로 쓴 뒤 도트로 다듬음)

@@ -5,12 +5,15 @@ import java.awt.Font;
 import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.Vector;
 
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
+import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -18,6 +21,7 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 
 import common.Protocol;
@@ -53,6 +57,10 @@ public class GameView extends JFrame {
 	private static final Font FONT_NORMAL = Res.FONT_NORMAL;
 	private static final int CARD_Y = 316; // 손패 카드의 위치. 고른 카드는 PICK_UP만큼 위로 올린다 (임동욱 추가)
 	private static final int PICK_UP = 12;
+	private static final int HOVER_UP = 4; // 마우스를 올린 카드는 조금만 올린다
+	private static final int EMOJI_MS = 2500; // 이모티콘을 자리에 보여 주는 시간
+	private static final int FLIP_MS = 35; // 카드 뒤집기 한 장면의 시간
+	private static final int[] FLIP_W = { 30, 22, 14, 6, 2 }; // 뒤집을 때 카드 폭 (뒷면은 이 순서, 앞면은 거꾸로)
 
 	private JPanel contentPane;
 	private Vector<PlayerBox> boxes = new Vector<PlayerBox>(); // 처음 턴 순서대로 (나 포함)
@@ -109,6 +117,7 @@ public class GameView extends JFrame {
 	private boolean itemUsed = false; // 이번 라운드에 내 아이템을 썼는지
 	private boolean myTurn = false;
 	private boolean canDoubt = false;
+	private int revealCount = 0; // 판정 횟수. 뒤집기 중에 새 판정이 오면 이전 애니메이션을 멈추는 데 쓴다 (임동욱 추가)
 
 	// names: GAME_STARTED의 "닉1,닉2,..." (처음 방향의 턴 순서)
 	public GameView(NetworkClient network, WaitingRoomView waiting, String userName, String names) {
@@ -264,6 +273,7 @@ public class GameView extends JFrame {
 			btnCards[i].setBorderPainted(false);
 			btnCards[i].setFocusPainted(false);
 			btnCards[i].setMargin(new Insets(0, 0, 0, 0));
+			btnCards[i].addMouseListener(new CardHover(i)); // 마우스를 올리면 살짝 뜬다 (임동욱 추가)
 			btnCards[i].setVisible(false); // HAND를 받으면 카드 수만큼 보여 준다
 			btnCards[i].addActionListener(new CardAction(i));
 			contentPane.add(btnCards[i]);
@@ -339,6 +349,8 @@ public class GameView extends JFrame {
 		JLabel lblPull; // 룰렛을 당긴 횟수
 		JLabel lblState; // 생존, 안전, 탈락, 연결 끊김
 		boolean out = false; // 탈락하거나 나갔는지
+		JLabel lblEmoji; // 받은 이모티콘 (임동욱 추가)
+		int emojiCount = 0; // 이모티콘을 받은 횟수. 새 이모티콘이 오면 이전 타이머가 지우지 않게 한다
 		String result = "생존"; // 결과 화면에 적을 사유
 		// 결과 화면용 기록. 재장전하면 ROULETTE의 당긴횟수가 0부터 다시 세므로 받은 메시지 수를 따로 센다
 		int pullTotal = 0;
@@ -371,6 +383,20 @@ public class GameView extends JFrame {
 			lblState.setFont(FONT_BOLD);
 			lblState.setBounds(8, 69, 135, 20);
 			add(lblState);
+
+			lblEmoji = new JLabel(); // 이모티콘을 받으면 잠깐 보여 준다 (임동욱 추가)
+			lblEmoji.setSize(32, 32);
+			lblEmoji.setVisible(false);
+			add(lblEmoji);
+		}
+
+		// 이모티콘 표시. 오른쪽 위에 띄우고 EMOJI_MS 뒤에 지운다 (임동욱 추가)
+		void showEmoji(int no) {
+			emojiCount++;
+			lblEmoji.setIcon(Res.emoji(no));
+			lblEmoji.setLocation(getWidth() - 40, 6);
+			lblEmoji.setVisible(true);
+			new EmojiTimer(this, emojiCount).start();
 		}
 
 		void setState(String text, Color color) {
@@ -384,6 +410,110 @@ public class GameView extends JFrame {
 				setBorder(BorderFactory.createLineBorder(COLOR_TURN, 4));
 			else
 				setBorder(BorderFactory.createLineBorder(COLOR_LINE));
+		}
+	}
+
+	// ---------- 연출 (임동욱 추가) ----------
+
+	// 이모티콘을 정해진 시간 뒤에 지우는 스레드. 화면은 Swing 스레드에서 바꾼다 (강의자료 07)
+	class EmojiTimer extends Thread {
+		private PlayerBox box;
+		private int count; // 이 타이머가 맡은 이모티콘 번호
+
+		EmojiTimer(PlayerBox box, int count) {
+			this.box = box;
+			this.count = count;
+		}
+
+		public void run() {
+			try {
+				Thread.sleep(EMOJI_MS);
+			} catch (InterruptedException e) {
+				return;
+			}
+			SwingUtilities.invokeLater(new Runnable() {
+				public void run() {
+					if (box.emojiCount == count) // 그 사이 새 이모티콘이 왔으면 그대로 둔다
+						box.lblEmoji.setVisible(false);
+				}
+			});
+		}
+	}
+
+	// 판정 때 카드를 뒤집는 스레드: 뒷면 폭을 줄였다가 앞면 폭을 늘린다
+	class FlipThread extends Thread {
+		private String[] cards;
+		private int count; // 시작할 때의 판정 번호
+
+		FlipThread(String[] cards, int count) {
+			this.cards = cards;
+			this.count = count;
+		}
+
+		public void run() {
+			for (int step = 0; step < FLIP_W.length * 2; step++) {
+				final int s = step;
+				SwingUtilities.invokeLater(new Runnable() {
+					public void run() {
+						if (revealCount != count) // 다음 판정이 시작됐으면 그만 그린다
+							return;
+						for (int i = 0; i < cards.length && i < MAX_PLAY; i++) {
+							if (s < FLIP_W.length)
+								lblFronts[i].setIcon(Res.narrow(Res.MINI_BACK, FLIP_W[s]));
+							else
+								lblFronts[i].setIcon(Res.narrow(Res.mini(cards[i]), FLIP_W[FLIP_W.length * 2 - 1 - s]));
+						}
+					}
+				});
+				try {
+					Thread.sleep(FLIP_MS);
+				} catch (InterruptedException e) {
+					return;
+				}
+			}
+			SwingUtilities.invokeLater(new Runnable() {
+				public void run() {
+					if (revealCount != count)
+						return;
+					for (int i = 0; i < cards.length && i < MAX_PLAY; i++) {
+						lblFronts[i].setIcon(Res.mini(cards[i])); // 마지막은 원래 크기 그림
+					}
+				}
+			});
+		}
+	}
+
+	// 손패 카드에 마우스를 올리면 살짝 띄운다. 고른 카드는 이미 올라가 있으므로 그대로 둔다
+	class CardHover extends MouseAdapter {
+		private int index;
+
+		CardHover(int index) {
+			this.index = index;
+		}
+
+		@Override
+		public void mouseEntered(MouseEvent e) {
+			if (picked[index] == false)
+				btnCards[index].setLocation(170 + index * 78, CARD_Y - HOVER_UP);
+		}
+
+		@Override
+		public void mouseExited(MouseEvent e) {
+			if (picked[index] == false)
+				btnCards[index].setLocation(170 + index * 78, CARD_Y);
+		}
+	}
+
+	// EMOJI_MSG를 보낸 사람의 자리에 이모티콘을 띄운다 (NetworkClient가 부름)
+	public void showEmoji(String name, String no) {
+		PlayerBox box = findBox(name);
+		if (box == null)
+			return;
+		try {
+			int idx = Integer.parseInt(no);
+			if (idx >= 0 && idx < ChatPanel.EMOJI_NAMES.length)
+				box.showEmoji(idx);
+		} catch (NumberFormatException e) {
 		}
 	}
 
@@ -688,11 +818,13 @@ public class GameView extends JFrame {
 		addRecord(record);
 		for (int i = 0; i < MAX_PLAY; i++) {
 			if (i < list.length) {
-				lblFronts[i].setIcon(Res.mini(list[i])); // 뒤집힌 카드 그림 (임동욱 수정)
+				lblFronts[i].setIcon(Res.MINI_BACK); // 뒷면에서 시작해 FlipThread가 뒤집는다 (임동욱 수정)
 			}
 			lblFronts[i].setVisible(i < list.length);
 		}
 		clearPile();
+		revealCount++;
+		new FlipThread(list, revealCount).start(); // 카드 뒤집기 연출 (임동욱 추가)
 	}
 
 	private void showTimer(int remain) {

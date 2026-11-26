@@ -67,6 +67,17 @@ public class Res {
 		return new ImageIcon("images/mini_" + code.toLowerCase() + ".png"); // 30x42
 	}
 
+	// 이모티콘 번호(0~5)의 그림 (32x32)
+	public static ImageIcon emoji(int no) {
+		return new ImageIcon("images/emoji_" + no + ".png");
+	}
+
+	// 카드를 뒤집는 동안 보여 줄 좁아진 그림. 도트가 번지지 않게 SCALE_REPLICATE로 줄인다
+	public static ImageIcon narrow(ImageIcon icon, int width) {
+		Image img = icon.getImage().getScaledInstance(width, icon.getIconHeight(), Image.SCALE_REPLICATE);
+		return new ImageIcon(img);
+	}
+
 	public static ImageIcon coin(String code) {
 		return new ImageIcon("images/coin_" + code.toLowerCase() + ".png"); // 32x32
 	}
