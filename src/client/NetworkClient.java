@@ -214,6 +214,7 @@ public class NetworkClient {
 			String[] chat = msg.split(Protocol.SEP_REGEX, 3); // 내용에 | 가 있어도 잘리지 않게 3칸으로만 나눈다
 			if (chat.length < 3)
 				break;
+			Sound.play("chat");
 			if (waitingRoomView != null)
 				waitingRoomView.getChatPanel().addChat(chat[1], chat[2]);
 			if (gameView != null)
@@ -222,6 +223,7 @@ public class NetworkClient {
 		case Protocol.EMOJI_MSG: // EMOJI_MSG|닉네임|번호
 			if (args.length < 3)
 				break;
+			Sound.play("pop");
 			if (waitingRoomView != null)
 				waitingRoomView.getChatPanel().addEmoji(args[1], args[2]);
 			if (gameView != null) {

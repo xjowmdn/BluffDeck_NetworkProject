@@ -447,10 +447,12 @@ public class GameView extends JFrame {
 	class FlipThread extends Thread {
 		private String[] cards;
 		private int count; // 시작할 때의 판정 번호
+		private boolean lie; // 다 뒤집은 뒤 낼 소리 (거짓/진실)
 
-		FlipThread(String[] cards, int count) {
+		FlipThread(String[] cards, int count, boolean lie) {
 			this.cards = cards;
 			this.count = count;
+			this.lie = lie;
 		}
 
 		public void run() {
@@ -481,6 +483,10 @@ public class GameView extends JFrame {
 					for (int i = 0; i < cards.length && i < MAX_PLAY; i++) {
 						lblFronts[i].setIcon(Res.mini(cards[i])); // 마지막은 원래 크기 그림
 					}
+					if (lie)
+						Sound.play("lie");
+					else
+						Sound.play("truth");
 				}
 			});
 		}
@@ -537,6 +543,7 @@ public class GameView extends JFrame {
 				return;
 			}
 			picked[index] = !picked[index];
+			Sound.play("pick"); // (임동욱 추가)
 			drawHand();
 		}
 	}
@@ -702,6 +709,7 @@ public class GameView extends JFrame {
 
 	private void roundStart(String roundNo, String tableCard) {
 		lblRound.setText("라운드 " + roundNo);
+		Sound.play("start"); // 효과음 (임동욱 추가)
 		lblTableCard.setText(cardName(tableCard));
 		lblTableCard.setIcon(Res.coin(tableCard)); // 동전 그림과 함께 (임동욱 추가)
 		recordModel.clear(); // 기록은 이번 라운드 것만 보여 준다
@@ -767,11 +775,14 @@ public class GameView extends JFrame {
 		showNotice(turnNotice);
 		showTurnBox(name);
 		setButtons(myTurn);
+		if (myTurn)
+			Sound.play("turn"); // 효과음 (임동욱 추가)
 	}
 
 	// 카드를 냈다. 어떤 카드인지는 서버가 보내지 않으므로 뒷면으로 보여 준다
 	private void played(String name, int count, String remain) {
 		endTurn();
+		Sound.play("play"); // 효과음 (임동욱 추가)
 		pileCount += count;
 		lastPlayer = name;
 		String text = name + " " + count + "장 냄 (더미 " + pileCount + "장)";
@@ -827,11 +838,17 @@ public class GameView extends JFrame {
 		}
 		clearPile();
 		revealCount++;
-		new FlipThread(list, revealCount).start(); // 카드 뒤집기 연출 (임동욱 추가)
+		if (doubter.equals(Protocol.EMPTY)) // 강제 검사는 바로 뒤집고, 의심이면 의심 소리
+			Sound.play("flip");
+		else
+			Sound.play("doubt");
+		new FlipThread(list, revealCount, result.equals(Protocol.LIE)).start(); // 카드 뒤집기 연출 (임동욱 추가)
 	}
 
 	private void showTimer(int remain) {
 		lblTimer.setText(String.valueOf(remain));
+		if (myTurn && remain > 0 && remain <= HURRY_SECONDS)
+			Sound.play("tick"); // 내 차례에 시간이 얼마 안 남았을 때만 (임동욱 추가)
 		if (remain <= HURRY_SECONDS)
 			lblTimer.setForeground(COLOR_DEAD);
 		else
@@ -858,6 +875,10 @@ public class GameView extends JFrame {
 	// 룰렛 결과. 바로 뒤에 ROUND_END 안내가 오므로 안내 문구 대신 테이블 왼쪽 아래에 남긴다
 	private void roulette(String name, String result, String count) {
 		lblRoulette.setText("룰렛: " + name);
+		if (result.equals(Protocol.DEAD)) // 효과음 (임동욱 추가)
+			Sound.play("bang");
+		else
+			Sound.play("safe");
 		if (result.equals(Protocol.DEAD)) {
 			lblRouletteResult.setText("탕! 탈락 (" + count + "회째)");
 			lblRouletteResult.setForeground(COLOR_DEAD);
@@ -972,6 +993,10 @@ public class GameView extends JFrame {
 	// 게임 종료. 테이블과 손패 자리를 치우고 결과를 보여 준다. 라운드 기록은 볼 수 있게 그대로 둔다
 	private void showResult(String winner, String reason, String traitor) {
 		gameOver = true;
+		if (winner.equals(userName)) // 효과음 (임동욱 추가)
+			Sound.play("win");
+		else
+			Sound.play("lose");
 		watching = false; // 게임이 끝났으므로 안내 앞의 관전 표시를 뺀다
 		setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE); // X를 눌러도 프로그램을 끝내지 않는다
 		stopTurn();

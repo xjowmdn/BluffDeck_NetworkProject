@@ -6,6 +6,8 @@ import java.awt.Container;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Image;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
 import java.io.File;
 
 import javax.swing.BorderFactory;
@@ -194,8 +196,16 @@ public class Res {
 		}
 	}
 
+	// 꾸민 버튼을 누르면 딸깍 소리를 낸다. 모든 버튼이 같은 리스너 하나를 같이 쓴다
+	private static final ActionListener CLICK = new ActionListener() {
+		public void actionPerformed(ActionEvent e) {
+			Sound.play("click");
+		}
+	};
+
 	// 나무 판자 모양 버튼: 위·왼쪽은 밝게, 아래·오른쪽은 어둡게 테두리를 그려 튀어나와 보이게 한다
 	public static void styleButton(JButton b) {
+		b.addActionListener(CLICK);
 		b.setFont(FONT_BOLD);
 		b.setForeground(CREAM);
 		b.setBackground(WOOD_MID);

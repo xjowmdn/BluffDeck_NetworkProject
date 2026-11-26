@@ -57,10 +57,11 @@ src/
             GameView(게임 화면)                                      ← 있음
             TraitorPanel(게임 화면의 역할 표시·고발 칸),
             ChatPanel(대기실·게임 화면의 채팅·이모티콘 칸)            ← 있음
-            Res(공용 색상·글꼴·그림, 화면 꾸미기)                     ← 있음
+            Res(공용 색상·글꼴·그림, 화면 꾸미기), Sound(효과음 재생)   ← 있음
             ResultView(결과 화면. GameView 안에 붙는 패널)            ← 있음
 images/     카드·동전·이모티콘·테이블·배경·제목 그림 (도트, 2배 크기)  ← 있음 (룰렛·아이템은 예정)
 fonts/      Galmuri11 도트 글꼴과 라이선스(OFL.txt)                    ← 있음
+sounds/     8비트 효과음 17개 (wav)                                    ← 있음
 docs/       계획서, rules.md, protocol.md
 .project, .classpath, .settings/   Eclipse 프로젝트 설정 (같이 올림)
 ```
@@ -122,6 +123,17 @@ docs/       계획서, rules.md, protocol.md
 - 그림은 1배 도트를 정확히 2배로 키워 저장했으므로 화면에서 크기를 바꾸지 않고 그대로 씁니다. 새 그림도 같은 방식(2배)으로 맞춥니다.
 - 그림·글꼴은 프로젝트 폴더 기준 상대 경로(`images/...`, `fonts/...`)로 읽습니다. Eclipse에서 실행하면 그대로 됩니다.
 - 그림을 추가하면 `credits.txt`에 한 줄 적습니다.
+
+효과음은 `Sound.play("이름")`으로 냅니다(`sounds/이름.wav`). 소리 장치가 없어도 게임은 그대로 진행됩니다.
+
+| 이름 | 쓰는 곳 | 이름 | 쓰는 곳 |
+|---|---|---|---|
+| click | 꾸민 버튼 | pick | 손패 고르기 |
+| play | 카드 냄 | flip / doubt | 강제 검사 / 의심으로 공개 |
+| truth / lie | 뒤집기 끝(진실/거짓) | safe / bang | 룰렛 생존 / 탈락 |
+| spin | (룰렛 연출용, 아직 안 씀) | turn | 내 차례 |
+| tick | 내 차례 남은 5초 | start | 라운드 시작 |
+| win / lose | 결과 | chat / pop | 채팅 / 이모티콘 |
 
 ## 작업 규칙
 
