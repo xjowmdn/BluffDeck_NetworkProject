@@ -59,7 +59,7 @@ src/
             ChatPanel(대기실·게임 화면의 채팅·이모티콘 칸)            ← 있음
             Res(공용 색상·글꼴·그림, 화면 꾸미기), Sound(효과음 재생)   ← 있음
             ResultView(결과 화면. GameView 안에 붙는 패널)            ← 있음
-images/     카드·동전·이모티콘·테이블·배경·제목 그림 (도트, 2배 크기)  ← 있음 (룰렛·아이템은 예정)
+images/     카드·동전·이모티콘·테이블·배경·제목·룰렛·아이템 그림 (도트, 2배 크기)  ← 있음
 fonts/      Galmuri11 도트 글꼴과 라이선스(OFL.txt)                    ← 있음
 sounds/     8비트 효과음 17개 (wav)                                    ← 있음
 docs/       계획서, rules.md, protocol.md
@@ -116,6 +116,8 @@ docs/       계획서, rules.md, protocol.md
 | 카드 | `Res.card("GOLD")`, `Res.CARD_BACK` (72x104), `Res.mini("GOLD")`, `Res.MINI_BACK` (30x42) | 카드 코드를 그대로 넣으면 됨 |
 | 동전 | `Res.coin("GOLD")` (32x32) | 테이블 카드 표시 등 |
 | 이모티콘 | `Res.emoji(0~5)` (32x32) | 채팅 버튼, 플레이어 칸 |
+| 룰렛 | `Res.roulette(0~11)`, `Res.ROULETTE_BANG` (80x80) | 실린더를 30도씩 돌린 12장과 탈락 표시. 범위 밖 번호는 0번 |
+| 아이템 | `Res.item(Protocol.PEEK)` 등 (32x32) | 엿보기·역회전·재장전. 그 밖의 값이면 null. 게임 화면의 아이템 사용 버튼 |
 | 뒤집기 연출 | `Res.narrow(그림, 폭)` | 폭만 줄인 그림 (도트가 번지지 않게 SCALE_REPLICATE) |
 | 배경 | `new Res.ImagePanel(Res.BACKGROUND)`, `Res.TABLE` (670x166) | contentPane이나 테이블 패널에 그림 |
 | 꾸미기 | `Res.decorate(contentPane)`, `Res.addBoard(contentPane, x, y, w, h)` | 화면을 다 만든 뒤 한 번 부르면 라벨·버튼·입력칸 모양이 바뀜. 판은 마지막에 붙임 |

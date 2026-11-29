@@ -301,7 +301,8 @@ public class GameView extends JFrame {
 		contentPane.add(lblItem);
 
 		btnItem = new JButton("아이템 사용");
-		btnItem.setBounds(566, 418, 114, 34);
+		// 32x32 아이템 아이콘이 테두리 안에 들어가도록 다른 버튼보다 높게 만든다 (아래 lblStatus는 460부터)
+		btnItem.setBounds(566, 416, 114, 42);
 		btnItem.setEnabled(false);
 		contentPane.add(btnItem);
 
@@ -933,12 +934,15 @@ public class GameView extends JFrame {
 		myItem = kind;
 		itemUsed = false;
 		lblItem.setText("아이템: " + itemName(kind));
+		// 버튼이 꺼져 있으면 Swing이 아이콘을 흐리게 그리므로, 내 차례에 쓸 수 있을 때만 또렷하게 보인다
+		btnItem.setIcon(Res.item(kind));
 	}
 
 	private void clearItem() {
 		myItem = "";
 		itemUsed = false;
 		btnItem.setEnabled(false);
+		btnItem.setIcon(null);
 		lblItem.setText("아이템: 없음");
 	}
 

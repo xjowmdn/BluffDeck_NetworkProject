@@ -30,6 +30,8 @@ import javax.swing.JTextField;
 import javax.swing.border.Border;
 import javax.swing.border.TitledBorder;
 
+import common.Protocol;
+
 // 여러 화면이 같이 쓰는 색상, 글꼴, 그림 (F14)
 // 그림은 images 폴더, 글꼴은 fonts 폴더에서 읽는다. Eclipse에서 실행하면 프로젝트 폴더가 기준 위치이다.
 // 그림은 1배 크기로 그린 도트를 정확히 2배로 키워 저장해 두었으므로, 화면에서는 크기를 바꾸지 않고 그대로 그린다.
@@ -65,6 +67,7 @@ public class Res {
 	public static final Image TABLE = new ImageIcon("images/table.png").getImage(); // 670x166
 	public static final ImageIcon CARD_BACK = new ImageIcon("images/card_back.png"); // 72x104
 	public static final ImageIcon MINI_BACK = new ImageIcon("images/mini_back.png"); // 30x42
+	public static final ImageIcon ROULETTE_BANG = new ImageIcon("images/roulette_bang.png"); // 룰렛 탈락 표시 80x80 (송민근 추가)
 
 	// 카드 코드(GOLD, SILVER, BRONZE, WILD)로 그림을 찾는다. 파일 이름은 코드를 소문자로 바꾼 것
 	public static ImageIcon card(String code) {
@@ -88,6 +91,25 @@ public class Res {
 
 	public static ImageIcon coin(String code) {
 		return new ImageIcon("images/coin_" + code.toLowerCase() + ".png"); // 32x32
+	}
+
+	// 룰렛 실린더를 30도씩 돌린 그림 12장 중 i번째 (80x80) (송민근 추가)
+	// 파일 이름은 두 자리 번호(roulette_00 ~ roulette_11). 범위를 벗어나면 0번을 준다
+	public static ImageIcon roulette(int i) {
+		if (i < 0 || i > 11)
+			i = 0;
+		String no = "" + i;
+		if (i < 10)
+			no = "0" + i;
+		return new ImageIcon("images/roulette_" + no + ".png");
+	}
+
+	// 아이템 종류(Protocol.PEEK, REVERSE, RELOAD)의 아이콘 (32x32) (송민근 추가)
+	// 파일 이름은 종류를 소문자로 바꾼 것(item_peek 등). 그 밖의 값이면 그림이 없으므로 null
+	public static ImageIcon item(String kind) {
+		if (Protocol.PEEK.equals(kind) || Protocol.REVERSE.equals(kind) || Protocol.RELOAD.equals(kind))
+			return new ImageIcon("images/item_" + kind.toLowerCase() + ".png");
+		return null;
 	}
 
 	// 글꼴 파일을 읽는다. 파일이 없으면 기본 글꼴로 대신한다
