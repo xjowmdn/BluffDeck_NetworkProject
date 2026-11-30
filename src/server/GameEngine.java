@@ -7,16 +7,23 @@ import common.Protocol;
 // 한 방의 게임 진행 (턴·라운드, 타이머, 러시안룰렛·탈락, 연결 끊김) (F06, F07, F08, F12)
 // 카드 분배·내기 검사·판정은 CardTable이 하고, 이 클래스는 그 결과를 보고 다음 진행을 정해서 전송한다.
 // 모든 메서드는 Room의 synchronized 메서드 안에서만 불린다. 그래서 이 클래스에는 synchronized를 붙이지 않는다.
-// Room 잠금 안에서 실행되므로 Thread.sleep을 쓰면 안 된다 (기다리는 일은 RoundWait 스레드가 잠금 밖에서 한다).
+// Room 잠금 안에서 실행되므로 Thread.sleep을 쓰면 안 된다 (기다리는 일은 RoundWait, RouletteWait 스레드가 잠금 밖에서 한다).
 public class GameEngine {
 
 	public static final int ROUND_WAIT_SECONDS = 3; // 라운드가 끝나고 다음 라운드까지 기다리는 시간 (rules.md 2.6)
+	public static final int ROULETTE_WAIT_SECONDS = 2; // 룰렛을 당긴 뒤 화면 연출을 위해 기다리는 시간 (rules.md 3장)
 
 	// 게임 진행 상태
 	private static final int STATE_READY = 0; // start() 전
 	private static final int STATE_TURN = 1; // 누군가의 턴을 기다리는 중
 	private static final int STATE_ROUND_WAIT = 2; // ROUND_END를 보내고 다음 라운드를 기다리는 중
 	private static final int STATE_OVER = 3; // 게임 끝
+	private static final int STATE_ROULETTE_WAIT = 4; // ROULETTE를 보내고 연출이 끝나기를 기다리는 중
+
+	// 룰렛 대기가 끝난 뒤 할 일
+	private static final int AFTER_START_IDX = 0; // 룰렛을 당긴 사람(탈락했으면 다음 사람)의 턴 = startTurn(startIdx)
+	private static final int AFTER_END_ROUND = 1; // 라운드 종료 = endRound()
+	private static final int AFTER_SAME_TURN = 2; // 고발한 사람의 턴을 다시 시작 = startTurn(turnIdx)
 
 	// 플레이어 한 명 (살아 있는 사람만 players에 들어 있다)
 	class Player {
@@ -43,6 +50,8 @@ public class GameEngine {
 	private boolean forceCheck = false; // 지금 턴이 강제 검사인지 (rules.md 2.5)
 	private boolean pulledThisRound = false; // 이번 라운드에 누군가 룰렛을 당겼는지
 	private TurnTimer timer = null;
+	private int afterWait = AFTER_START_IDX; // 룰렛 대기가 끝나면 할 일
+	private String pendingOut = null; // 룰렛으로 탈락했지만 아직 PLAYER_OUT을 보내지 않은 사람. 없으면 null
 	private Traitor traitor = null; // 배신자 모드가 아니거나 3명 미만이면 null (임동욱 추가)
 
 	public GameEngine(Room room) {
@@ -147,6 +156,26 @@ public class GameEngine {
 		startRound();
 	}
 
+	// ROULETTE 후 2초 대기가 끝나면 부른다. 미뤄 둔 탈락 알림을 보내고, 게임이 안 끝났으면 저장해 둔 할 일을 한다
+	public void afterRoulette() {
+		if (state != STATE_ROULETTE_WAIT) // 대기 중이 아니면(기다리는 동안 게임이 끝난 경우 등) 무시
+			return;
+		sendPendingOut();
+		if (checkGameOver())
+			return;
+		switch (afterWait) {
+		case AFTER_START_IDX:
+			startTurn(startIdx);
+			break;
+		case AFTER_END_ROUND:
+			endRound();
+			break;
+		case AFTER_SAME_TURN:
+			startTurn(turnIdx);
+			break;
+		}
+	}
+
 	// 게임 중에 나가거나 연결이 끊긴 사람 (Room의 목록에서는 이미 빠진 뒤에 불린다)
 	public void playerLeft(UserService user) {
 		if (state == STATE_OVER)
@@ -154,6 +183,8 @@ public class GameEngine {
 		Player p = findPlayer(user);
 		if (p == null) // 이미 탈락해서 관전 중이던 사람이면 게임에는 영향이 없다
 			return;
+		// 룰렛 대기 중에 나갔으면 먼저 탈락한 사람의 알림을 보내서 PLAYER_OUT 순서를 맞춘다
+		sendPendingOut();
 		boolean wasTurn = (state == STATE_TURN && players.indexOf(p) == turnIdx);
 		room.WriteAll(Protocol.PLAYER_OUT + Protocol.SEP + p.name + Protocol.SEP + Protocol.OUT_DISCONNECT);
 		removePlayer(p);
@@ -245,12 +276,11 @@ public class GameEngine {
 			room.WriteAll(table.revealMessage(null));
 			boolean lie = table.isLie();
 			table.clearLastPlay();
-			if (lie) { // 가짜가 있으면 낸 사람이 당기고, 전부 진짜면 아무도 당기지 않는다
-				pullRoulette(p);
-				if (state == STATE_OVER)
-					return;
+			if (lie) { // 가짜가 있으면 낸 사람이 당기고, 2초 뒤 라운드 종료
+				pullRoulette(p, AFTER_END_ROUND);
+				return;
 			}
-			endRound();
+			endRound(); // 전부 진짜면 아무도 당기지 않으므로 바로 라운드 종료
 			return;
 		}
 		startTurn(turnIdx + direction); // 지금 방향의 다음 사람
@@ -273,14 +303,10 @@ public class GameEngine {
 			loser = findPlayer(table.getLastPlayer());
 		table.clearLastPlay();
 
-		pullRoulette(loser);
-		if (state == STATE_OVER)
-			return;
-		if (forceCheck) { // 강제 검사에서 판정이 한 번 일어나면 라운드 종료
-			endRound();
-			return;
-		}
-		startTurn(startIdx); // 룰렛을 당긴 사람(탈락했으면 다음 사람)이 턴을 잡는다
+		if (forceCheck) // 강제 검사에서 판정이 한 번 일어나면 2초 뒤 라운드 종료
+			pullRoulette(loser, AFTER_END_ROUND);
+		else // 2초 뒤 룰렛을 당긴 사람(탈락했으면 다음 사람)이 턴을 잡는다
+			pullRoulette(loser, AFTER_START_IDX);
 	}
 
 	// 아이템 사용 (rules.md 5장). 턴 번호와 타이머는 그대로라서 이어서 카드를 내거나 의심할 수 있다
@@ -334,27 +360,37 @@ public class GameEngine {
 			result = Protocol.SUCCESS;
 		// 틀려도 진짜 배신자는 알리지 않는다
 		room.WriteAll(Protocol.ACCUSE_RESULT + Protocol.SEP + p.name + Protocol.SEP + target + Protocol.SEP + result);
-		if (result.equals(Protocol.FAIL)) {
-			pullRoulette(p);
-			if (state == STATE_OVER)
-				return;
+		if (result.equals(Protocol.FAIL)) { // 2초 뒤 고발한 사람의 턴을 다시 시작한다 (송민근 수정: 룰렛 대기)
+			pullRoulette(p, AFTER_SAME_TURN);
+			return;
 		}
 		// 고발한 사람의 턴을 새 턴 번호로 다시 시작한다. 룰렛에서 탈락했으면 그 자리의 다음 사람이 잡는다
 		startTurn(turnIdx);
 	}
 
 	// 룰렛 당기기. 실탄 위치는 보내지 않고 결과와 당긴 횟수만 보낸다 (rules.md 3장)
-	private void pullRoulette(Player p) {
+	// 결과는 바로 보내고, 화면이 연출을 보여 주는 2초 동안 기다린 뒤 after에 정한 일을 한다 (afterRoulette)
+	private void pullRoulette(Player p, int after) {
 		pulledThisRound = true;
 		String result = p.roulette.pull();
 		room.WriteAll(Protocol.ROULETTE + Protocol.SEP + p.name + Protocol.SEP + result + Protocol.SEP
 				+ p.roulette.getPullCount());
 		startIdx = players.indexOf(p); // 다음 턴과 다음 라운드 첫 턴은 이 사람부터
 		if (result.equals(Protocol.DEAD)) {
-			room.WriteAll(Protocol.PLAYER_OUT + Protocol.SEP + p.name + Protocol.SEP + Protocol.OUT_ROULETTE);
-			removePlayer(p); // startIdx가 지금 방향의 다음 사람으로 바뀐다
-			checkGameOver();
+			removePlayer(p); // 서버 판단은 바로 바꾼다. startIdx가 지금 방향의 다음 사람으로 바뀐다
+			pendingOut = p.name; // 탈락 알림(PLAYER_OUT)만 2초 뒤로 미룬다
 		}
+		state = STATE_ROULETTE_WAIT; // 기다리는 동안 들어온 게임 요청은 handle()에서 무시된다
+		afterWait = after;
+		new RouletteWait().start();
+	}
+
+	// 미뤄 둔 룰렛 탈락 알림이 있으면 방 전체에 보내고 비운다
+	private void sendPendingOut() {
+		if (pendingOut == null)
+			return;
+		room.WriteAll(Protocol.PLAYER_OUT + Protocol.SEP + pendingOut + Protocol.SEP + Protocol.OUT_ROULETTE);
+		pendingOut = null;
 	}
 
 	// 라운드 종료: ROUND_END를 보내고 잠금 밖 스레드에서 3초 기다린 뒤 다음 라운드
@@ -454,6 +490,18 @@ public class GameEngine {
 				return;
 			}
 			room.roundWaitDone(); // 잠금은 Room이 잡는다
+		}
+	}
+
+	// ROULETTE 후 2초를 기다리는 스레드 (RoundWait와 같은 이유로 잠금 밖에서 기다린다)
+	class RouletteWait extends Thread {
+		public void run() {
+			try {
+				Thread.sleep(ROULETTE_WAIT_SECONDS * 1000);
+			} catch (InterruptedException e) {
+				return;
+			}
+			room.rouletteWaitDone(); // 잠금은 Room이 잡는다
 		}
 	}
 }

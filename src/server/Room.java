@@ -222,6 +222,19 @@ public class Room {
 		return finishIfOver();
 	}
 
+	// ROULETTE 후 잠금 밖에서 기다리던 스레드가 대기를 마치고 부른다 (송민근 추가)
+	public void rouletteWaitDone() {
+		if (rouletteWaitDoneLocked())
+			roomManager.sendListToLobby();
+	}
+
+	private synchronized boolean rouletteWaitDoneLocked() {
+		if (playing == false) // 기다리는 동안 게임이 끝났으면 무시
+			return false;
+		game.afterRoulette();
+		return finishIfOver();
+	}
+
 	// GameEngine 호출이 끝날 때마다 확인한다. 게임이 끝났으면 대기 상태로 돌리고 true를 돌려준다.
 	private boolean finishIfOver() {
 		if (playing && game.isOver()) { endGame(); return true; }
