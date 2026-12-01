@@ -1118,6 +1118,9 @@ public class GameView extends JFrame {
 
 	// 룰렛 탈락과 연결 끊김을 다르게 표시한다
 	private void playerOut(String name, String reason) {
+		// 룰렛 연출 중에 다른 사람이 나가면 서버가 미뤄 둔 PLAYER_OUT(룰렛 탈락)을 먼저 보낸다.
+		// 연출이 멈출 때까지 기다리면 "탈락" 기록이 "룰렛 n회째" 기록보다 먼저 들어가 순서가 거꾸로 되므로 결과를 먼저 반영한다
+		finishRoulette(pendName, pendResult, pendCount);
 		traitorPanel.removeTarget(name); // 빠진 사람은 고발할 수 없다 (임동욱 추가)
 		if (reason.equals(Protocol.OUT_ROULETTE))
 			addRecord(name + " 탈락 (룰렛)");

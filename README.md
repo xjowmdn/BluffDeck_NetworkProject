@@ -80,11 +80,13 @@ docs/       계획서, rules.md, protocol.md
 | Room (있음) | `void timerTick(int turnNo, int remain)` | 1초마다 잠금 안에서 `game.onTimer()` 호출 | `TurnTimer.tick()` |
 | Room (있음) | `void timerTimeout(int turnNo)` | 시간 초과 때 잠금 안에서 `game.onTimeout()` 호출 | `TurnTimer.timeout()` |
 | Room (있음) | `void roundWaitDone()` | `ROUND_END` 후 대기가 끝나면 잠금 안에서 `game.nextRound()` 호출 | 잠금 밖 대기 스레드 |
+| Room (있음) | `void rouletteWaitDone()` | `ROULETTE` 후 대기가 끝나면 잠금 안에서 `game.afterRoulette()` 호출 | 잠금 밖 대기 스레드 |
 | GameEngine (B, 있음) | `GameEngine(Room room)` + `void start()` | 게임 시작 | `Room.startGame()` |
 | GameEngine (B, 있음) | `void handle(UserService user, String[] args)` | 턴 확인 후 게임 명령 처리 | `Room.gameAction()` |
 | GameEngine (B, 있음) | `void onTimer(int turnNo, int remain)` | 현재 턴 번호일 때만 `TIMER` 전송 | `Room.timerTick()` |
 | GameEngine (B, 있음) | `void onTimeout(int turnNo)` | 현재 턴 번호일 때만 시간 초과 처리 | `Room.timerTimeout()` |
 | GameEngine (B, 있음) | `void nextRound()` | 다음 라운드 시작 | `Room.roundWaitDone()` |
+| GameEngine (B, 있음) | `void afterRoulette()` | 미뤄 둔 룰렛 탈락 알림(`PLAYER_OUT`)을 보내고, 게임이 안 끝났으면 다음 턴이나 라운드 종료 | `Room.rouletteWaitDone()` |
 | GameEngine (B, 있음) | `void playerLeft(UserService user)` | 게임 중 나감·끊김 처리 | `Room.removeUser()` |
 | GameEngine (B, 있음) | `boolean isOver()` | 게임이 끝났는지 알려 줌. 엔진은 `GAME_OVER`만 보내고, 대기 상태 복귀와 로비 목록 갱신은 Room이 함 | Room (GameEngine 호출이 끝날 때마다) |
 
@@ -92,6 +94,7 @@ docs/       계획서, rules.md, protocol.md
 
 - `TurnTimer`는 `new TurnTimer(room, 턴번호)`로 만들고, 1초마다 `room.timerTick()`, 0초가 되면 `room.timerTimeout()`을 부릅니다.
 - `ROUND_END` 뒤에는 `GameEngine` 안의 `RoundWait` 스레드가 잠금 밖에서 3초(`GameEngine.ROUND_WAIT_SECONDS`) 기다린 뒤 `room.roundWaitDone()`을 부릅니다.
+- `ROULETTE` 뒤에는 `GameEngine` 안의 `RouletteWait` 스레드가 잠금 밖에서 2초(`GameEngine.ROULETTE_WAIT_SECONDS`) 기다린 뒤 `room.rouletteWaitDone()`을 부릅니다.
 - 탈락한 사람은 `GameEngine`의 플레이어 목록(턴 순서)에서 빠지고, 방에는 남아 관전합니다.
 
 ### GameEngine에서 CardTable 쓰는 방법
