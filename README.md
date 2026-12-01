@@ -54,7 +54,7 @@ src/
             TraitorTest(Traitor 단독 테스트)                         ← 있음
   client/   ClientMain(접속 화면), NetworkClient(서버 연결·수신 스레드),
             LobbyView(로비), WaitingRoomView(대기실)                  ← 있음
-            GameView(게임 화면)                                      ← 있음
+            GameView(게임 화면. 카드 뒤집기 FlipThread, 룰렛 연출 RouletteThread) ← 있음
             TraitorPanel(게임 화면의 역할 표시·고발 칸),
             ChatPanel(대기실·게임 화면의 채팅·이모티콘 칸)            ← 있음
             Res(공용 색상·글꼴·그림, 화면 꾸미기), Sound(효과음 재생)   ← 있음

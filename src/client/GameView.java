@@ -2,6 +2,7 @@ package client;
 
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
@@ -9,6 +10,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.Random;
 import java.util.Vector;
 
 import javax.swing.BorderFactory;
@@ -62,6 +64,13 @@ public class GameView extends JFrame {
 	private static final int EMOJI_MS = 2500; // 이모티콘을 자리에 보여 주는 시간
 	private static final int FLIP_MS = 35; // 카드 뒤집기 한 장면의 시간
 	private static final int[] FLIP_W = { 30, 22, 14, 6, 2 }; // 뒤집을 때 카드 폭 (뒷면은 이 순서, 앞면은 거꾸로)
+	// 룰렛 연출. 서버가 ROULETTE 2초 뒤 PLAYER_OUT과 다음 TURN을 보내므로 전체가 2초 안에 끝나야 한다
+	// 뒤집기 기다림 0.5초 + 돌리기 0.9초 + 결과 0.4초 = 약 1.8초
+	private static final int ROULETTE_FRAMES = 12; // 실린더 그림 수 (Res.roulette(0~11))
+	private static final int[] SPIN_MS = { 40, 40, 45, 50, 55, 60, 70, 80, 90, 105, 120, 145 }; // 한 칸씩 넘기는 간격. 점점 느려진다 (합 0.9초)
+	private static final int REVEAL_WAIT_MS = 500; // 판정 직후면 카드 뒤집기가 먼저 보이도록 기다리는 시간
+	private static final int ROULETTE_SHOW_MS = 400; // 멈춘 뒤 결과를 보여 주는 시간
+	private static final int BOARD_MIN_W = 160; // 룰렛 판의 최소 폭
 
 	private JPanel contentPane;
 	private Vector<PlayerBox> boxes = new Vector<PlayerBox>(); // 처음 턴 순서대로 (나 포함)
@@ -76,6 +85,10 @@ public class GameView extends JFrame {
 	private JLabel[] lblFronts = new JLabel[MAX_PLAY]; // 마지막 판정에서 뒤집힌 카드
 	private JLabel lblRoulette; // 마지막 룰렛: 누가 당겼는지. 다음 룰렛까지 남겨 둔다
 	private JLabel lblRouletteResult; // 마지막 룰렛: 결과와 당긴 횟수
+	private JPanel rouletteBoard; // 룰렛 연출 판. 연출하는 동안만 테이블 가운데에 띄운다
+	private JLabel lblBoardTitle; // 판 위 글자: "이름 룰렛 n회째"
+	private JLabel lblCylinder; // 실린더 그림
+	private JLabel lblBoardResult; // 판 아래 글자: 결과
 	private JLabel lblTimer;
 	private JLabel lblDirection;
 
@@ -119,6 +132,14 @@ public class GameView extends JFrame {
 	private boolean myTurn = false;
 	private boolean canDoubt = false;
 	private int revealCount = 0; // 판정 횟수. 뒤집기 중에 새 판정이 오면 이전 애니메이션을 멈추는 데 쓴다 (임동욱 추가)
+	private long lastRevealTime = 0; // 마지막 판정(REVEAL)을 받은 시각. 룰렛 연출을 뒤집기 뒤에 시작하려고 둔다
+	private int rouletteCount = 0; // 룰렛 연출 번호. 바뀌면 진행 중인 연출이 그만 그린다 (revealCount와 같은 방식)
+	// 아직 화면에 반영하지 않은 룰렛 결과. 연출이 취소되면 이 값으로 바로 반영한다
+	private boolean rouletteDone = true;
+	private String pendName = "";
+	private String pendResult = "";
+	private String pendCount = "";
+	private Random random = new Random(); // 실린더가 멈출 칸 (화면 연출용)
 
 	// names: GAME_STARTED의 "닉1,닉2,..." (처음 방향의 턴 순서)
 	public GameView(NetworkClient network, WaitingRoomView waiting, String userName, String names) {
@@ -230,6 +251,8 @@ public class GameView extends JFrame {
 		lblRouletteResult.setBounds(15, 136, 225, 20);
 		table.add(lblRouletteResult);
 
+		makeRouletteBoard();
+
 		for (int i = 0; i < MAX_PLAY; i++) {
 			lblBacks[i] = makeCardLabel(287 + i * 34, 36);
 			lblBacks[i].setIcon(Res.MINI_BACK); // 낸 카드는 뒷면 그림 (임동욱 수정)
@@ -255,6 +278,44 @@ public class GameView extends JFrame {
 		lblNotice.setHorizontalAlignment(SwingConstants.CENTER);
 		lblNotice.setBounds(10, 282, 670, 24);
 		contentPane.add(lblNotice);
+	}
+
+	// 룰렛 연출 판. 테이블 가운데에 두고 ROULETTE를 받았을 때만 보여 준다
+	private void makeRouletteBoard() {
+		// 위 글자가 잘리지 않게 가장 긴 "이름 룰렛 6회째"를 실제 글꼴로 재서 폭을 정한다
+		FontMetrics fm = table.getFontMetrics(FONT_BOLD);
+		int w = BOARD_MIN_W;
+		for (int i = 0; i < boxes.size(); i++) {
+			int textW = fm.stringWidth(boxes.get(i).name + " 룰렛 6회째") + 20; // 테두리와 여백 20
+			if (textW > w)
+				w = textW;
+		}
+		rouletteBoard = new JPanel();
+		rouletteBoard.setLayout(null);
+		rouletteBoard.setBackground(Res.WOOD_DARK);
+		rouletteBoard.setBorder(BorderFactory.createLineBorder(Res.INK, 2));
+		rouletteBoard.setBounds((670 - w) / 2, 8, w, 150); // 테이블(폭 670) 가운데. 폭이 160이면 x는 255
+
+		lblBoardTitle = new JLabel(" ");
+		lblBoardTitle.setFont(FONT_BOLD);
+		lblBoardTitle.setForeground(Res.CREAM);
+		lblBoardTitle.setHorizontalAlignment(SwingConstants.CENTER);
+		lblBoardTitle.setBounds(2, 6, w - 4, 20);
+		rouletteBoard.add(lblBoardTitle);
+
+		lblCylinder = new JLabel(Res.roulette(0));
+		lblCylinder.setBounds((w - 80) / 2, 32, 80, 80);
+		rouletteBoard.add(lblCylinder);
+
+		lblBoardResult = new JLabel(" ");
+		lblBoardResult.setFont(FONT_BOLD);
+		lblBoardResult.setHorizontalAlignment(SwingConstants.CENTER);
+		lblBoardResult.setBounds(2, 120, w - 4, 20);
+		rouletteBoard.add(lblBoardResult);
+
+		table.add(rouletteBoard);
+		table.setComponentZOrder(rouletteBoard, 0); // 다른 부품(낸 카드, 뒤집힌 카드)보다 위에 그린다
+		rouletteBoard.setVisible(false);
 	}
 
 	// 테이블 위의 작은 카드 한 장(30x42 그림). 보여 줄 때만 setVisible(true) (임동욱 수정)
@@ -499,6 +560,93 @@ public class GameView extends JFrame {
 	}
 
 	// 손패 카드에 마우스를 올리면 살짝 띄운다. 고른 카드는 이미 올라가 있으므로 그대로 둔다
+	// 룰렛 연출 스레드: 실린더 그림을 점점 느리게 넘기다가 멈추고 결과를 보여 준 뒤 판을 숨긴다
+	// 멈추는 칸은 화면 연출일 뿐이고 실제 실탄 위치와 관계없다 (실탄 위치는 서버만 안다)
+	class RouletteThread extends Thread {
+		private String name;
+		private String result;
+		private String count;
+		private int no; // 시작할 때의 rouletteCount
+
+		RouletteThread(String name, String result, String count, int no) {
+			this.name = name;
+			this.result = result;
+			this.count = count;
+			this.no = no;
+		}
+
+		public void run() {
+			// 판정 직후면 카드 뒤집기가 먼저 보이게 남은 시간만큼 기다린다. 고발 실패처럼 판정이 없었으면 바로 시작
+			long passed = System.currentTimeMillis() - lastRevealTime;
+			if (passed < REVEAL_WAIT_MS) {
+				try {
+					Thread.sleep(REVEAL_WAIT_MS - passed);
+				} catch (InterruptedException e) {
+					return;
+				}
+			}
+			final int stop = random.nextInt(ROULETTE_FRAMES); // 멈출 칸 (화면 연출용)
+			SwingUtilities.invokeLater(new Runnable() {
+				public void run() {
+					if (rouletteCount != no) // 취소됐으면 그리지 않는다
+						return;
+					lblBoardTitle.setText(name + " 룰렛 " + count + "회째");
+					lblBoardResult.setText(" ");
+					lblCylinder.setIcon(Res.roulette((stop + 1) % ROULETTE_FRAMES));
+					rouletteBoard.setVisible(true);
+					Sound.play("spin");
+				}
+			});
+			// 한 바퀴(12칸)를 넘겨서 마지막 장면이 stop 칸이 되게 한다
+			for (int i = 0; i < SPIN_MS.length; i++) {
+				final int frame = (stop + 1 + i) % ROULETTE_FRAMES;
+				SwingUtilities.invokeLater(new Runnable() {
+					public void run() {
+						if (rouletteCount != no)
+							return;
+						lblCylinder.setIcon(Res.roulette(frame));
+					}
+				});
+				try {
+					Thread.sleep(SPIN_MS[i]);
+				} catch (InterruptedException e) {
+					return;
+				}
+			}
+			// 멈춤: 결과를 보여 주고 효과음을 낸다
+			SwingUtilities.invokeLater(new Runnable() {
+				public void run() {
+					if (rouletteCount != no)
+						return;
+					// (송민근 수정: 효과음을 연출이 멈출 때로 옮김, 임동욱 제안)
+					if (result.equals(Protocol.DEAD)) {
+						lblCylinder.setIcon(Res.ROULETTE_BANG);
+						lblBoardResult.setText("탕! 탈락");
+						lblBoardResult.setForeground(Res.RED);
+						Sound.play("bang");
+					} else {
+						lblBoardResult.setText("찰칵! 생존");
+						lblBoardResult.setForeground(Res.GREEN);
+						Sound.play("safe");
+					}
+					finishRoulette(name, result, count);
+				}
+			});
+			try {
+				Thread.sleep(ROULETTE_SHOW_MS);
+			} catch (InterruptedException e) {
+				return;
+			}
+			SwingUtilities.invokeLater(new Runnable() {
+				public void run() {
+					if (rouletteCount != no)
+						return;
+					rouletteBoard.setVisible(false);
+				}
+			});
+		}
+	}
+
 	class CardHover extends MouseAdapter {
 		private int index;
 
@@ -714,6 +862,7 @@ public class GameView extends JFrame {
 	}
 
 	private void roundStart(String roundNo, String tableCard) {
+		cancelRoulette(); // 기록을 비우기 전에 남은 룰렛 결과를 반영한다
 		lblRound.setText("라운드 " + roundNo);
 		Sound.play("start"); // 효과음 (임동욱 추가)
 		lblTableCard.setText(cardName(tableCard));
@@ -844,6 +993,7 @@ public class GameView extends JFrame {
 		}
 		clearPile();
 		revealCount++;
+		lastRevealTime = System.currentTimeMillis(); // 룰렛 연출이 뒤집기 뒤에 시작하게 시각을 남긴다
 		if (doubter.equals(Protocol.EMPTY)) // 강제 검사는 바로 뒤집고, 의심이면 의심 소리
 			Sound.play("flip");
 		else
@@ -878,13 +1028,28 @@ public class GameView extends JFrame {
 		showNotice(turnNotice);
 	}
 
-	// 룰렛 결과. 바로 뒤에 ROUND_END 안내가 오므로 안내 문구 대신 테이블 왼쪽 아래에 남긴다
+	// 룰렛 결과. 판을 띄워 연출하고, 글자와 기록은 연출이 멈출 때 finishRoulette에서 바꾼다
+	// 서버는 2초 뒤 PLAYER_OUT과 다음 진행을 보내므로 연출은 그 전에 끝난다
 	private void roulette(String name, String result, String count) {
+		cancelRoulette(); // 이전 연출이 남아 있으면 정리한다 (rouletteCount++)
+		pendName = name;
+		pendResult = result;
+		pendCount = count;
+		rouletteDone = false;
+		PlayerBox box = findBox(name);
+		if (box != null)
+			box.pullTotal++; // 결과 화면용 기록은 바로 센다
+		endTurn(); // 기다리는 동안 눌러도 서버가 무시하므로 화면에서도 버튼을 끈다
+		new RouletteThread(name, result, count, rouletteCount).start();
+	}
+
+	// 연출이 멈출 때(또는 취소될 때) 룰렛 결과를 글자·기록·플레이어 칸에 반영한다
+	// 바로 뒤에 ROUND_END 안내가 올 수 있으므로 안내 문구 대신 테이블 왼쪽 아래에 남긴다
+	private void finishRoulette(String name, String result, String count) {
+		if (rouletteDone) // 이미 반영했으면 다시 하지 않는다
+			return;
+		rouletteDone = true;
 		lblRoulette.setText("룰렛: " + name);
-		if (result.equals(Protocol.DEAD)) // 효과음 (임동욱 추가)
-			Sound.play("bang");
-		else
-			Sound.play("safe");
 		if (result.equals(Protocol.DEAD)) {
 			lblRouletteResult.setText("탕! 탈락 (" + count + "회째)");
 			lblRouletteResult.setForeground(COLOR_DEAD);
@@ -895,10 +1060,15 @@ public class GameView extends JFrame {
 			addRecord(name + " 룰렛 " + count + "회째: 생존");
 		}
 		PlayerBox box = findBox(name);
-		if (box != null) {
+		if (box != null)
 			box.lblPull.setText("룰렛 " + count + "회");
-			box.pullTotal++;
-		}
+	}
+
+	// 진행 중인 룰렛 연출을 멈추고 판을 숨긴다. 결과를 아직 반영하지 않았으면 바로 반영한다
+	private void cancelRoulette() {
+		rouletteCount++;
+		rouletteBoard.setVisible(false);
+		finishRoulette(pendName, pendResult, pendCount);
 	}
 
 	// 누가 아이템을 썼다. 안내하고, 화면에 남는 효과(방향, 당긴 횟수)를 반영한다
@@ -1001,6 +1171,7 @@ public class GameView extends JFrame {
 
 	// 게임 종료. 테이블과 손패 자리를 치우고 결과를 보여 준다. 라운드 기록은 볼 수 있게 그대로 둔다
 	private void showResult(String winner, String reason, String traitor) {
+		cancelRoulette(); // 룰렛 판이 결과 화면 위에 남지 않게 한다
 		gameOver = true;
 		if (winner.equals(userName)) // 효과음 (임동욱 추가)
 			Sound.play("win");
@@ -1070,6 +1241,7 @@ public class GameView extends JFrame {
 	// 숨겨 둔 대기실을 다시 보여 주고 이 창을 닫는다. 서버에 보낼 메시지는 없다
 	// 대기실의 참가자 정보는 숨겨져 있는 동안 받은 ROOM_INFO로 이미 최신이다
 	public void backToRoom() {
+		cancelRoulette();
 		network.setGameView(null); // 이후의 ERROR는 대기실 상태 줄에 뜬다
 		waiting.setLocation(getLocation());
 		waiting.setVisible(true);
