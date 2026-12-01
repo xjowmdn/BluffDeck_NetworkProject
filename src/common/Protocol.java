@@ -81,6 +81,13 @@ public class Protocol {
 	// ---------- 11. 오류 ----------
 	public static final String ERROR = "ERROR";
 
+	// ---------- 12. UDP ----------
+	public static final String UDP_KEY = "UDP_KEY"; // 이것만 TCP로 보낸다
+	// UDP 패킷의 첫 바이트(종류)
+	public static final int UDP_HELLO = 1;
+	public static final int UDP_VOICE = 2;
+	public static final int VOICE_BYTES = 640; // 음성 패킷 하나의 최대 소리 크기 (8000Hz 16비트 0.04초)
+
 	// ---------- 메시지 안에 들어가는 값 ----------
 	// 카드 종류
 	public static final String GOLD = "GOLD"; // 금화

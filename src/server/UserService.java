@@ -4,6 +4,7 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.Socket;
+import java.net.SocketAddress;
 
 import common.Protocol;
 
@@ -19,6 +20,9 @@ public class UserService extends Thread {
 	// 들어가 있는 방 (로비에 있으면 null) - 임동욱 추가
 	// RoomManager가 바꾸고 다른 스레드(WriteLobby)가 읽으므로 volatile
 	private volatile Room room = null;
+	private int udpKey; // UDP 패킷에서 나를 알아보는 번호 (F15, 임동욱 추가)
+	// UDP 패킷이 온 주소. 아직 받지 못했으면 null. UdpServer 스레드만 쓰고 읽는다 (임동욱 추가)
+	private SocketAddress udpAddress = null;
 
 	public UserService(BluffServer server, Socket socket) throws IOException {
 		this.server = server;
@@ -44,6 +48,24 @@ public class UserService extends Thread {
 	// RoomManager에서 입장·퇴장할 때만 부른다
 	public void setRoom(Room room) {
 		this.room = room;
+	}
+
+	// ---------- UDP (임동욱 추가) ----------
+	public int getUdpKey() {
+		return udpKey;
+	}
+
+	// BluffServer.addUser() 안에서 목록에 넣기 전에 부른다
+	public void setUdpKey(int udpKey) {
+		this.udpKey = udpKey;
+	}
+
+	public SocketAddress getUdpAddress() {
+		return udpAddress;
+	}
+
+	public void setUdpAddress(SocketAddress udpAddress) {
+		this.udpAddress = udpAddress;
 	}
 
 	// 로그에 찍을 이름 (로그인 전이면 IP:포트)
@@ -148,6 +170,8 @@ public class UserService extends Thread {
 		String reason = server.addUser(this, name);
 		if (reason == null) {
 			WriteOne(Protocol.LOGIN_OK + Protocol.SEP + name);
+			if (server.isUdpOn()) // 음성채팅용 번호는 본인에게만 (임동욱 추가)
+				WriteOne(Protocol.UDP_KEY + Protocol.SEP + udpKey);
 			return true;
 		}
 		WriteOne(Protocol.LOGIN_FAIL + Protocol.SEP + reason);

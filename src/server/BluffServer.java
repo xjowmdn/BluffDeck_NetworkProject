@@ -4,7 +4,9 @@ import java.awt.EventQueue;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.io.IOException;
+import java.net.DatagramSocket;
 import java.net.ServerSocket;
+import java.security.SecureRandom;
 import java.util.Vector;
 
 import javax.swing.JButton;
@@ -34,6 +36,10 @@ public class BluffServer extends JFrame {
 	private ServerSocket serverSocket; // 클라이언트 접속을 기다리는 서버소켓
 	private Vector<UserService> userVec = new Vector<UserService>(); // 로그인한 접속자 목록
 	private RoomManager roomManager = new RoomManager(this); // 방 목록 관리 (임동욱 추가)
+	// UDP 포트를 열지 못했으면 null. 접속자를 받기 전에 정해지고 그 뒤로는 바뀌지 않는다 (임동욱 추가)
+	private UdpServer udpServer = null;
+	// UDP 번호용. 번호를 알면 남의 이름으로 말할 수 있어서, 다음 값을 짐작하기 어려운 SecureRandom을 쓴다 (임동욱 추가)
+	private SecureRandom random = new SecureRandom();
 
 	public static void main(String[] args) {
 		EventQueue.invokeLater(new Runnable() {
@@ -103,10 +109,36 @@ public class BluffServer extends JFrame {
 			btnServerStart.setEnabled(false); // 서버를 두 번 실행하지 못하게 막는다
 			txtPortNumber.setEnabled(false); // 실행 중에는 포트를 바꾸지 못하게 막는다
 
+			startUdp(serverSocket.getLocalPort()); // 접속을 받기 전에 열어야 로그인할 때 번호를 줄 수 있다 (임동욱 추가)
+
 			// accept를 반복할 스레드 시작 (accept는 멈춰서 기다리므로 화면 스레드와 분리해야 한다)
 			AcceptServer acceptServer = new AcceptServer(BluffServer.this, serverSocket);
 			acceptServer.start();
 		}
+	}
+
+	// TCP와 같은 번호의 UDP 포트를 열고 UdpServer 스레드를 시작한다 (F15, 임동욱 추가)
+	void startUdp(int port) {
+		try {
+			udpServer = new UdpServer(this, new DatagramSocket(port));
+			udpServer.start();
+			AppendText("UDP 음성채팅 준비 (port " + port + ")");
+		} catch (IOException e) {
+			AppendText("UDP 소켓 생성 실패: " + e.getMessage() + " (음성채팅 없이 진행)"); // 게임은 TCP만으로 할 수 있다
+		}
+	}
+
+	public boolean isUdpOn() {
+		return udpServer != null;
+	}
+
+	// UDP 번호로 로그인한 사람을 찾는다. 없으면 null (UdpServer에서 부름, 임동욱 추가)
+	public synchronized UserService findUser(int key) {
+		for (int i = 0; i < userVec.size(); i++) {
+			if (userVec.get(i).getUdpKey() == key)
+				return userVec.get(i);
+		}
+		return null;
 	}
 
 	// 닉네임을 검사하고, 통과하면 접속자 목록에 넣는다.
@@ -128,6 +160,11 @@ public class BluffServer extends JFrame {
 			if (userVec.get(i).getUserName().equals(name))
 				return "이미 사용 중인 닉네임입니다";
 		}
+		// 다른 사람과 겹치지 않는 UDP 번호를 정한다 (임동욱 추가)
+		int key = random.nextInt();
+		while (findUser(key) != null)
+			key = random.nextInt();
+		user.setUdpKey(key);
 		user.setUserName(name);
 		userVec.add(user);
 		AppendText(name + " 로그인. 현재 접속자 수 " + userVec.size());

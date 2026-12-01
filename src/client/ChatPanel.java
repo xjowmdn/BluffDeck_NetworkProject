@@ -3,6 +3,8 @@ package client;
 import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -25,6 +27,7 @@ public class ChatPanel extends JPanel {
 	private JTextArea textArea;
 	private JTextField txtInput;
 	private JButton btnSend;
+	private JButton btnTalk; // 누르고 있는 동안 말하기 (F15)
 	private JButton[] btnEmoji = new JButton[EMOJI_NAMES.length];
 
 	// width, height: 이 패널의 크기. 안의 칸은 크기에 맞춰 배치한다
@@ -53,15 +56,22 @@ public class ChatPanel extends JPanel {
 		}
 
 		txtInput = new JTextField();
-		txtInput.setBounds(8, height - 32, width - 76, 24);
+		txtInput.setBounds(8, height - 32, width - 134, 24);
 		txtInput.addActionListener(action); // 엔터를 눌러도 보낸다
 		add(txtInput);
 
 		btnSend = new JButton("전송");
 		btnSend.setMargin(new Insets(0, 0, 0, 0));
-		btnSend.setBounds(width - 64, height - 32, 56, 24);
+		btnSend.setBounds(width - 122, height - 32, 52, 24);
 		btnSend.addActionListener(action);
 		add(btnSend);
+
+		btnTalk = new JButton("말하기");
+		btnTalk.setToolTipText("누르고 있는 동안 말하기");
+		btnTalk.setMargin(new Insets(0, 0, 0, 0));
+		btnTalk.setBounds(width - 66, height - 32, 58, 24);
+		btnTalk.addMouseListener(new TalkAction());
+		add(btnTalk);
 	}
 
 	class Myaction implements ActionListener {
@@ -80,6 +90,32 @@ public class ChatPanel extends JPanel {
 					network.send(Protocol.EMOJI + Protocol.SEP + i);
 			}
 		}
+	}
+
+	// 누를 때 말하기를 시작하고 뗄 때 끝낸다 (ActionListener는 뗐을 때 한 번만 불려서 쓸 수 없다)
+	class TalkAction extends MouseAdapter {
+		@Override
+		public void mousePressed(MouseEvent e) {
+			network.startTalk();
+		}
+
+		@Override
+		public void mouseReleased(MouseEvent e) {
+			network.stopTalk();
+		}
+	}
+
+	// 마이크가 켜져 있는 동안 버튼을 붉게 한다
+	public void setTalk(boolean on) {
+		if (on)
+			btnTalk.setBackground(Res.RED);
+		else
+			btnTalk.setBackground(Res.WOOD_MID);
+	}
+
+	// 나에게만 보이는 안내 한 줄
+	public void addInfo(String text) {
+		append("(" + text + ")");
 	}
 
 	// CHAT_MSG|닉네임|내용

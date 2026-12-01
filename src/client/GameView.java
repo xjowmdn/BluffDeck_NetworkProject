@@ -391,8 +391,11 @@ public class GameView extends JFrame {
 		contentPane.add(scrollPane);
 
 		JCheckBox chkSound = Res.makeSoundCheck(); // 효과음 켜기·끄기 (임동욱 추가)
-		chkSound.setBounds(850, 8, 80, 22);
+		chkSound.setBounds(862, 8, 70, 22);
 		contentPane.add(chkSound);
+		JCheckBox chkVoice = Res.makeVoiceCheck(); // 음성 듣기 (임동욱 추가)
+		chkVoice.setBounds(768, 8, 92, 22);
+		contentPane.add(chkVoice);
 
 		// 배신자 모드(역할, 고발)와 채팅 (임동욱 추가)
 		String[] names = new String[boxes.size()];
@@ -417,6 +420,7 @@ public class GameView extends JFrame {
 		JLabel lblState; // 생존, 안전, 탈락, 연결 끊김
 		boolean out = false; // 탈락하거나 나갔는지
 		JLabel lblEmoji; // 받은 이모티콘 (임동욱 추가)
+		JLabel lblVoice; // 말하는 동안 보이는 마이크 그림 (임동욱 추가)
 		int emojiCount = 0; // 이모티콘을 받은 횟수. 새 이모티콘이 오면 이전 타이머가 지우지 않게 한다
 		String result = "생존"; // 결과 화면에 적을 사유
 		// 결과 화면용 기록. 재장전하면 ROULETTE의 당긴횟수가 0부터 다시 세므로 받은 메시지 수를 따로 센다
@@ -455,6 +459,17 @@ public class GameView extends JFrame {
 			lblEmoji.setSize(32, 32);
 			lblEmoji.setVisible(false);
 			add(lblEmoji);
+
+			lblVoice = new JLabel(Res.VOICE); // (임동욱 추가)
+			lblVoice.setSize(24, 24);
+			lblVoice.setVisible(false);
+			add(lblVoice);
+		}
+
+		// 말하는 동안 오른쪽 아래에 마이크 그림을 보여 준다 (임동욱 추가)
+		void showTalk(boolean on) {
+			lblVoice.setLocation(getWidth() - 36, getHeight() - 36);
+			lblVoice.setVisible(on);
 		}
 
 		// 이모티콘 표시. 오른쪽 위에 띄우고 EMOJI_MS 뒤에 지운다 (임동욱 추가)
@@ -678,6 +693,13 @@ public class GameView extends JFrame {
 				box.showEmoji(idx);
 		} catch (NumberFormatException e) {
 		}
+	}
+
+	// 말하는 사람 표시 (F15, 임동욱 추가)
+	public void showTalk(String name, boolean on) {
+		PlayerBox box = findBox(name);
+		if (box != null)
+			box.showTalk(on);
 	}
 
 	// ---------- 입력 ----------

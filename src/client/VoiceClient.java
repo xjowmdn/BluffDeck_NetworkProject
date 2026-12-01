@@ -1,0 +1,251 @@
+package client;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.SocketTimeoutException;
+import java.util.Vector;
+
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.SourceDataLine;
+import javax.sound.sampled.TargetDataLine;
+
+import common.Protocol;
+
+// UDP 음성채팅 (F15, protocol.md 12장). 말하기 버튼을 누르고 있는 동안만 마이크를 켜서 보낸다.
+// 스레드 3개: 주소를 알리는 HelloThread, 음성을 받아 재생하는 ListenVoice, 말하는 동안만 있는 MicThread
+public class VoiceClient {
+
+	// 8000Hz 16비트 모노 (전화 정도의 음질). 1초에 16000바이트라서 640바이트가 0.04초 분량이다
+	private static final AudioFormat FORMAT = new AudioFormat(8000f, 16, 1, true, false);
+	private static final int HELLO_MS = 5000; // 주소를 다시 알리는 간격
+	private static final int TALK_OFF_MS = 300; // 이만큼 음성이 안 오면 말이 끝난 것으로 본다
+	private static final int CHECK_MS = 100; // 음성이 안 올 때도 이 간격으로 말이 끝났는지 확인한다
+
+	// 음성 듣기 (Res.makeVoiceCheck). 화면 스레드가 바꾸고 ListenVoice가 읽으므로 volatile (강의자료 07)
+	public static volatile boolean listen = true;
+
+	private NetworkClient network; // 말하는 사람을 화면에 알릴 곳
+	private InetAddress serverAddress;
+	private int serverPort;
+	private int key; // 서버가 준 내 번호
+	private DatagramSocket socket;
+	private MicThread mic = null;
+
+	public VoiceClient(NetworkClient network, InetAddress serverAddress, int serverPort, int key) throws IOException {
+		this.network = network;
+		this.serverAddress = serverAddress;
+		this.serverPort = serverPort;
+		this.key = key;
+		socket = new DatagramSocket(); // 포트 번호를 안 주면 비어 있는 포트를 쓴다
+		socket.setSoTimeout(CHECK_MS); // receive가 이 시간마다 깨어나게 한다
+		new HelloThread().start();
+		new ListenVoice().start();
+	}
+
+	// 소켓을 닫으면 기다리던 receive에서 예외가 나고 스레드들이 끝난다
+	public void close() {
+		stopTalk();
+		socket.close();
+	}
+
+	// ---------- 말하기 ----------
+
+	public synchronized void startTalk() {
+		stopTalk();
+		mic = new MicThread(mic);
+		mic.start();
+	}
+
+	public synchronized void stopTalk() {
+		if (mic != null)
+			mic.stop = true;
+	}
+
+	// 종류 + 번호 + 소리. HELLO는 소리가 0바이트이다
+	private void sendPacket(int type, byte[] sound, int length) throws IOException {
+		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+		DataOutputStream out = new DataOutputStream(bytes);
+		out.writeByte(type);
+		out.writeInt(key);
+		out.write(sound, 0, length);
+		byte[] data = bytes.toByteArray();
+		socket.send(new DatagramPacket(data, data.length, serverAddress, serverPort));
+	}
+
+	// 서버에 내 UDP 주소를 알리는 스레드. 패킷이 빠질 수 있어서 계속 다시 보낸다
+	class HelloThread extends Thread {
+		public void run() {
+			while (socket.isClosed() == false) {
+				try {
+					sendPacket(Protocol.UDP_HELLO, new byte[0], 0);
+				} catch (IOException e) {
+					// 못 보냈으면 다음 차례에 다시 보낸다
+				}
+				try {
+					Thread.sleep(HELLO_MS);
+				} catch (InterruptedException e) {
+					return;
+				}
+			}
+		}
+	}
+
+	// 말하는 동안만 살아 있는 스레드: 마이크에서 0.04초씩 읽어서 보낸다
+	class MicThread extends Thread {
+		private MicThread before; // 바로 전에 말하던 스레드
+		// 버튼을 뗀 화면 스레드가 바꾸고 이 스레드가 읽으므로 volatile.
+		// 스레드마다 따로 두어서, 빠르게 떼었다 다시 눌러도 전 스레드가 되살아나지 않는다
+		volatile boolean stop = false;
+
+		MicThread(MicThread before) {
+			this.before = before;
+		}
+
+		public void run() {
+			TargetDataLine line = null;
+			try {
+				if (before != null)
+					before.join(); // 전 스레드가 마이크를 닫을 때까지 기다린다
+				before = null;
+				if (stop) // 기다리는 동안 버튼을 뗐으면 마이크를 켜지 않는다
+					return;
+				line = AudioSystem.getTargetDataLine(FORMAT);
+				line.open(FORMAT, Protocol.VOICE_BYTES * 4);
+				line.start();
+				network.talkChanged(null, true); // null이면 나
+				byte[] buffer = new byte[Protocol.VOICE_BYTES];
+				while (stop == false && socket.isClosed() == false) {
+					int n = line.read(buffer, 0, buffer.length); // 0.04초 분량이 찰 때까지 기다린다
+					if (n > 0)
+						sendPacket(Protocol.UDP_VOICE, buffer, n);
+				}
+			} catch (InterruptedException e) {
+			} catch (IOException e) {
+				if (socket.isClosed() == false)
+					network.voiceError("음성을 보내지 못했습니다");
+			} catch (Exception e) {
+				// 마이크가 없으면 IllegalArgumentException, 다른 프로그램이 쓰고 있으면 LineUnavailableException
+				network.voiceError("마이크를 쓸 수 없습니다");
+			} finally {
+				if (line != null)
+					line.close();
+				network.talkChanged(null, false);
+			}
+		}
+	}
+
+	// ---------- 듣기 ----------
+
+	// 말하는 사람 한 명. 두 사람이 같이 말해도 소리가 이어지도록 재생 줄(line)을 사람마다 따로 둔다
+	// ListenVoice 스레드만 쓴다
+	class Speaker {
+		String name;
+		SourceDataLine line = null;
+		long lastTime; // 마지막으로 음성이 온 시각
+		boolean talking = false;
+
+		Speaker(String name) {
+			this.name = name;
+		}
+
+		void play(byte[] sound) {
+			try {
+				if (line == null) {
+					SourceDataLine newLine = AudioSystem.getSourceDataLine(FORMAT);
+					newLine.open(FORMAT, Protocol.VOICE_BYTES * 8); // 최대 0.32초까지 모아 둔다
+					newLine.start();
+					line = newLine; // 여는 데 성공했을 때만 쓴다
+				}
+				// 재생할 것이 없을 때(말을 시작할 때, 패킷이 늦어 끊겼을 때)는 빈 소리를 0.16초 먼저 넣는다.
+				// 마이크가 0.1초 분량을 몰아서 주기도 해서, 이만큼 여유가 있어야 다음 패킷이 늦어도 끊기지 않는다
+				if (line.available() >= line.getBufferSize())
+					write(new byte[Protocol.VOICE_BYTES * 4]);
+				write(sound);
+			} catch (Exception e) {
+				// 스피커가 없어도 누가 말하는지 표시는 한다
+			}
+		}
+
+		// 빈자리가 모자라면 버린다. write는 자리가 날 때까지 기다리므로 그대로 쓰면 다른 사람의 음성까지 늦어진다
+		private void write(byte[] data) {
+			if (line.available() >= data.length)
+				line.write(data, 0, data.length);
+		}
+	}
+
+	// 서버가 전해 준 음성을 받는 스레드
+	class ListenVoice extends Thread {
+		private Vector<Speaker> speakers = new Vector<Speaker>();
+
+		public void run() {
+			byte[] buffer = new byte[1024];
+			while (socket.isClosed() == false) {
+				try {
+					DatagramPacket packet = new DatagramPacket(buffer, buffer.length);
+					socket.receive(packet);
+					// 서버가 아닌 곳에서 온 패킷은 버린다
+					if (packet.getAddress().equals(serverAddress) && packet.getPort() == serverPort)
+						handle(packet);
+				} catch (SocketTimeoutException e) {
+					// 음성이 없을 때. 아래에서 말이 끝난 사람만 확인한다
+				} catch (IOException e) {
+					// 소켓이 닫혔으면 while 조건에서 끝난다. 잘못된 패킷이면 다음 것을 기다린다
+				}
+				checkTalkEnd();
+			}
+			for (int i = 0; i < speakers.size(); i++) {
+				if (speakers.get(i).line != null)
+					speakers.get(i).line.close();
+			}
+		}
+
+		// 종류 + 닉네임 + 소리
+		private void handle(DatagramPacket packet) throws IOException {
+			DataInputStream in = new DataInputStream(
+					new ByteArrayInputStream(packet.getData(), packet.getOffset(), packet.getLength()));
+			if (in.readByte() != Protocol.UDP_VOICE)
+				return;
+			String name = in.readUTF();
+			byte[] sound = new byte[in.available()];
+			in.readFully(sound);
+
+			Speaker speaker = findSpeaker(name);
+			if (listen)
+				speaker.play(sound);
+			speaker.lastTime = System.currentTimeMillis();
+			if (speaker.talking == false) { // 패킷마다 화면을 바꾸지 않고 말을 시작할 때만 알린다
+				speaker.talking = true;
+				network.talkChanged(name, true);
+			}
+		}
+
+		// 처음 말하는 사람이면 새로 만든다
+		private Speaker findSpeaker(String name) {
+			for (int i = 0; i < speakers.size(); i++) {
+				if (speakers.get(i).name.equals(name))
+					return speakers.get(i);
+			}
+			Speaker speaker = new Speaker(name);
+			speakers.add(speaker);
+			return speaker;
+		}
+
+		private void checkTalkEnd() {
+			long now = System.currentTimeMillis();
+			for (int i = 0; i < speakers.size(); i++) {
+				Speaker speaker = speakers.get(i);
+				if (speaker.talking && now - speaker.lastTime > TALK_OFF_MS) {
+					speaker.talking = false;
+					network.talkChanged(speaker.name, false);
+				}
+			}
+		}
+	}
+}

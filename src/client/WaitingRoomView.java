@@ -5,6 +5,7 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.Vector;
 
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
@@ -31,6 +32,9 @@ public class WaitingRoomView extends JFrame {
 	private JButton btnLeave;
 	private JLabel lblStatus;
 	private ChatPanel chatPanel;
+	private String[] userNames = new String[0]; // 참가자 목록 (ROOM_INFO)
+	private String hostName = "";
+	private Vector<String> talkers = new Vector<String>(); // 지금 말하는 사람 (F15)
 
 	private NetworkClient network;
 	private LobbyView lobby; // 나가기를 누르면 돌아갈 화면
@@ -89,6 +93,9 @@ public class WaitingRoomView extends JFrame {
 		JCheckBox chkSound = Res.makeSoundCheck(); // 효과음 켜기·끄기
 		chkSound.setBounds(820, 26, 100, 26);
 		contentPane.add(chkSound);
+		JCheckBox chkVoice = Res.makeVoiceCheck(); // 음성 듣기
+		chkVoice.setBounds(716, 26, 100, 26);
+		contentPane.add(chkVoice);
 		Res.decorate(contentPane); // 글꼴과 색을 도트 그림에 맞춘다
 		Res.addBoard(contentPane, 26, 62, 428, 246); // 참가자 목록 뒤의 판
 		// 덱 구성 안내: 작은 카드 그림과 장수 (rules.md 1장)
@@ -150,18 +157,35 @@ public class WaitingRoomView extends JFrame {
 		dispose();
 	}
 
+	// 참가자 목록을 다시 쓴다 (목록이 바뀌었을 때, 말하는 사람이 바뀌었을 때)
+	private void drawUsers() {
+		userModel.clear();
+		for (int i = 0; i < userNames.length; i++) {
+			String line = (i + 1) + ". " + userNames[i];
+			if (userNames[i].equals(hostName))
+				line += "  (방장)";
+			if (userNames[i].equals(userName))
+				line += "  ← 나";
+			if (talkers.contains(userNames[i]))
+				line += "  [말하는 중]";
+			userModel.addElement(line);
+		}
+	}
+
+	// 말하는 사람 표시 (F15)
+	public void showTalk(String name, boolean on) {
+		talkers.remove(name); // 두 번 들어가지 않게 먼저 뺀다
+		if (on)
+			talkers.add(name);
+		drawUsers();
+	}
+
 	// ROOM_INFO|방장|배신자모드|닉1,닉2,...
 	public void setInfo(String host, String mode, String names) {
 		String[] list = names.split(Protocol.LIST_SEP);
-		userModel.clear();
-		for (int i = 0; i < list.length; i++) {
-			String line = (i + 1) + ". " + list[i];
-			if (list[i].equals(host))
-				line += "  (방장)";
-			if (list[i].equals(userName))
-				line += "  ← 나";
-			userModel.addElement(line);
-		}
+		userNames = list;
+		hostName = host;
+		drawUsers();
 
 		boolean isHost = host.equals(userName);
 		// setSelected는 ActionListener를 부르지 않으므로 서버로 다시 보내지 않는다

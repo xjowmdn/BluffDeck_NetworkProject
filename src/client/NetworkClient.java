@@ -25,6 +25,8 @@ public class NetworkClient {
 	// 내가 일부러 연결을 닫았는지 (LOGOUT, LOGIN_FAIL). 끊김 메시지를 띄울지 판단할 때 사용
 	// close()는 화면 스레드에서, 읽기는 수신 스레드에서 하므로 volatile로 바뀐 값이 바로 보이게 한다 (강의자료 07)
 	private volatile boolean closed = false;
+	private String userName = ""; // LOGIN_OK에서 확정된 내 닉네임 (음성채팅에서 내 칸을 찾을 때)
+	private volatile VoiceClient voice = null; // 서버가 UDP_KEY를 보내 줬을 때만 있다 (F15)
 
 	public NetworkClient(ClientMain clientMain) {
 		this.clientMain = clientMain;
@@ -37,11 +39,13 @@ public class NetworkClient {
 
 	public void setWaitingRoomView(WaitingRoomView waitingRoomView) {
 		this.waitingRoomView = waitingRoomView;
+		stopTalk(); // 화면이 바뀌면 버튼을 뗐다는 이벤트가 안 올 수 있어서 여기서 말하기를 끝낸다
 	}
 
 	// 송민근 추가
 	public void setGameView(GameView gameView) {
 		this.gameView = gameView;
+		stopTalk(); // (임동욱 추가)
 	}
 
 	// 창을 닫을 때: 서버에 LOGOUT을 보내고 연결을 닫는다
@@ -83,6 +87,8 @@ public class NetworkClient {
 	// 연결 종료. 여러 번 불려도 문제가 없도록 했다.
 	public synchronized void close() {
 		closed = true;
+		if (voice != null)
+			voice.close();
 		try {
 			if (dos != null)
 				dos.close();
@@ -92,6 +98,72 @@ public class NetworkClient {
 				socket.close();
 		} catch (IOException e) {
 		}
+	}
+
+	// ---------- 음성채팅 (F15) ----------
+
+	// UDP_KEY|번호. 서버 주소와 포트는 TCP 소켓과 같다
+	private synchronized void startVoice(String keyText) {
+		if (closed || voice != null)
+			return;
+		try {
+			voice = new VoiceClient(this, socket.getInetAddress(), socket.getPort(), Integer.parseInt(keyText));
+		} catch (NumberFormatException e) {
+			System.out.println("UDP 번호가 숫자가 아님: " + keyText);
+		} catch (IOException e) {
+			System.out.println("UDP 소켓 생성 실패: " + e.getMessage()); // 음성 없이 게임은 계속한다
+		}
+	}
+
+	// 말하기 버튼을 누름
+	public void startTalk() {
+		if (voice == null)
+			voiceError("음성채팅을 쓸 수 없습니다");
+		else
+			voice.startTalk();
+	}
+
+	// 말하기 버튼을 뗌
+	public void stopTalk() {
+		if (voice != null)
+			voice.stopTalk();
+	}
+
+	// 누가 말하기 시작했거나 끝났다 (VoiceClient의 스레드에서 부르므로 invokeLater). name이 null이면 나
+	public void talkChanged(final String name, final boolean on) {
+		SwingUtilities.invokeLater(new Runnable() {
+			public void run() {
+				String who = name;
+				if (name == null) {
+					who = userName;
+					setTalkButton(on);
+				}
+				if (waitingRoomView != null)
+					waitingRoomView.showTalk(who, on);
+				if (gameView != null)
+					gameView.showTalk(who, on);
+			}
+		});
+	}
+
+	// 내 마이크가 켜져 있는지 말하기 버튼에 표시한다
+	private void setTalkButton(boolean on) {
+		if (waitingRoomView != null)
+			waitingRoomView.getChatPanel().setTalk(on);
+		if (gameView != null)
+			gameView.getChatPanel().setTalk(on);
+	}
+
+	// 음성 안내는 채팅창에 나에게만 적는다
+	public void voiceError(final String text) {
+		SwingUtilities.invokeLater(new Runnable() {
+			public void run() {
+				if (waitingRoomView != null)
+					waitingRoomView.getChatPanel().addInfo(text);
+				if (gameView != null)
+					gameView.getChatPanel().addInfo(text);
+			}
+		});
 	}
 
 	// 서버 메시지를 받아서 화면에 넘겨주는 스레드
@@ -148,7 +220,11 @@ public class NetworkClient {
 
 		switch (args[0]) {
 		case Protocol.LOGIN_OK:
+			userName = rest;
 			clientMain.loginOk(rest);
+			break;
+		case Protocol.UDP_KEY: // UDP_KEY|번호
+			startVoice(rest);
 			break;
 		case Protocol.LOGIN_FAIL:
 			clientMain.loginFail(rest);

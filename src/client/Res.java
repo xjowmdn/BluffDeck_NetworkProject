@@ -27,6 +27,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.JToggleButton;
 import javax.swing.border.Border;
 import javax.swing.border.TitledBorder;
 
@@ -68,6 +69,8 @@ public class Res {
 	public static final ImageIcon CARD_BACK = new ImageIcon("images/card_back.png"); // 72x104
 	public static final ImageIcon MINI_BACK = new ImageIcon("images/mini_back.png"); // 30x42
 	public static final ImageIcon ROULETTE_BANG = new ImageIcon("images/roulette_bang.png"); // 룰렛 탈락 표시 80x80 (송민근 추가)
+
+	public static final ImageIcon VOICE = new ImageIcon("images/voice.png"); // 말하는 사람 표시 24x24
 
 	// 카드 코드(GOLD, SILVER, BRONZE, WILD)로 그림을 찾는다. 파일 이름은 코드를 소문자로 바꾼 것
 	public static ImageIcon card(String code) {
@@ -253,12 +256,31 @@ public class Res {
 	}
 
 	// ---------- 효과음 켜기·끄기 ----------
-	// 체크를 바꾸면 Sound.on이 바뀐다. 화면을 만들 때의 Sound.on으로 시작하므로 화면이 바뀌어도 상태가 이어진다
+	// 대기실과 게임 화면의 체크박스가 같은 모델(체크 상태)을 같이 쓴다. 한쪽에서 바꾸면 다른 쪽도 바뀐다
+	// 따로 두면 게임에서 끈 것이 숨어 있던 대기실 체크박스에는 켜진 채로 남는다
+	private static final JToggleButton.ToggleButtonModel SOUND_MODEL = new JToggleButton.ToggleButtonModel();
+	private static final JToggleButton.ToggleButtonModel VOICE_MODEL = new JToggleButton.ToggleButtonModel();
+
 	public static JCheckBox makeSoundCheck() {
-		final JCheckBox chk = new JCheckBox("효과음", Sound.on);
+		JCheckBox chk = new JCheckBox("효과음");
+		SOUND_MODEL.setSelected(Sound.on);
+		chk.setModel(SOUND_MODEL);
 		chk.addChangeListener(new ChangeListener() {
 			public void stateChanged(ChangeEvent e) {
-				Sound.on = chk.isSelected();
+				Sound.on = SOUND_MODEL.isSelected();
+			}
+		});
+		return chk;
+	}
+
+	// 음성 듣기 켜기·끄기. 한 PC에서 창을 여러 개 켤 때 소리가 겹치지 않게 창마다 끌 수 있다 (계획서 11장)
+	public static JCheckBox makeVoiceCheck() {
+		JCheckBox chk = new JCheckBox("음성 듣기");
+		VOICE_MODEL.setSelected(VoiceClient.listen);
+		chk.setModel(VOICE_MODEL);
+		chk.addChangeListener(new ChangeListener() {
+			public void stateChanged(ChangeEvent e) {
+				VoiceClient.listen = VOICE_MODEL.isSelected();
 			}
 		});
 		return chk;
