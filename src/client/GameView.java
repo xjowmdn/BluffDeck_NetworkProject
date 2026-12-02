@@ -64,12 +64,14 @@ public class GameView extends JFrame {
 	private static final int EMOJI_MS = 2500; // 이모티콘을 자리에 보여 주는 시간
 	private static final int FLIP_MS = 35; // 카드 뒤집기 한 장면의 시간
 	private static final int[] FLIP_W = { 30, 22, 14, 6, 2 }; // 뒤집을 때 카드 폭 (뒷면은 이 순서, 앞면은 거꾸로)
-	// 룰렛 연출. 서버가 ROULETTE 2초 뒤 PLAYER_OUT과 다음 TURN을 보내므로 전체가 2초 안에 끝나야 한다
-	// 뒤집기 기다림 0.5초 + 돌리기 0.9초 + 결과 0.4초 = 약 1.8초
+	// 룰렛 연출. 서버가 ROULETTE 3초 뒤 PLAYER_OUT과 다음 TURN을 보내므로 전체가 3초 안에 끝나야 한다
+	// 뒤집기 기다림 0.5초 + 돌리기 1.5초 + 결과 0.8초 = 약 2.8초
 	private static final int ROULETTE_FRAMES = 12; // 실린더 그림 수 (Res.roulette(0~11))
-	private static final int[] SPIN_MS = { 40, 40, 45, 50, 55, 60, 70, 80, 90, 105, 120, 145 }; // 한 칸씩 넘기는 간격. 점점 느려진다 (합 0.9초)
+	// 한 칸씩 넘기는 간격. 점점 느려진다 (24칸 = 두 바퀴, 합 1.5초). 칸 수는 12의 배수여야 마지막 장면이 멈출 칸이 된다
+	private static final int[] SPIN_MS = { 25, 25, 25, 30, 30, 30, 35, 35, 40, 40, 45, 50,
+			55, 60, 65, 70, 75, 80, 90, 100, 100, 115, 130, 150 };
 	private static final int REVEAL_WAIT_MS = 500; // 판정 직후면 카드 뒤집기가 먼저 보이도록 기다리는 시간
-	private static final int ROULETTE_SHOW_MS = 400; // 멈춘 뒤 결과를 보여 주는 시간
+	private static final int ROULETTE_SHOW_MS = 800; // 멈춘 뒤 결과를 보여 주는 시간
 	private static final int BOARD_MIN_W = 160; // 룰렛 판의 최소 폭
 
 	private JPanel contentPane;
@@ -612,7 +614,7 @@ public class GameView extends JFrame {
 					Sound.play("spin");
 				}
 			});
-			// 한 바퀴(12칸)를 넘겨서 마지막 장면이 stop 칸이 되게 한다
+			// 두 바퀴(24칸)를 넘겨서 마지막 장면이 stop 칸이 되게 한다
 			for (int i = 0; i < SPIN_MS.length; i++) {
 				final int frame = (stop + 1 + i) % ROULETTE_FRAMES;
 				SwingUtilities.invokeLater(new Runnable() {
@@ -1051,7 +1053,7 @@ public class GameView extends JFrame {
 	}
 
 	// 룰렛 결과. 판을 띄워 연출하고, 글자와 기록은 연출이 멈출 때 finishRoulette에서 바꾼다
-	// 서버는 2초 뒤 PLAYER_OUT과 다음 진행을 보내므로 연출은 그 전에 끝난다
+	// 서버는 3초 뒤 PLAYER_OUT과 다음 진행을 보내므로 연출은 그 전에 끝난다
 	private void roulette(String name, String result, String count) {
 		cancelRoulette(); // 이전 연출이 남아 있으면 정리한다 (rouletteCount++)
 		pendName = name;

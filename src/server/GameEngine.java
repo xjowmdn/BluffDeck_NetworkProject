@@ -11,7 +11,7 @@ import common.Protocol;
 public class GameEngine {
 
 	public static final int ROUND_WAIT_SECONDS = 3; // 라운드가 끝나고 다음 라운드까지 기다리는 시간 (rules.md 2.6)
-	public static final int ROULETTE_WAIT_SECONDS = 2; // 룰렛을 당긴 뒤 화면 연출을 위해 기다리는 시간 (rules.md 3장)
+	public static final int ROULETTE_WAIT_SECONDS = 3; // 룰렛을 당긴 뒤 화면 연출을 위해 기다리는 시간 (rules.md 3장)
 
 	// 게임 진행 상태
 	private static final int STATE_READY = 0; // start() 전
@@ -156,7 +156,7 @@ public class GameEngine {
 		startRound();
 	}
 
-	// ROULETTE 후 2초 대기가 끝나면 부른다. 미뤄 둔 탈락 알림을 보내고, 게임이 안 끝났으면 저장해 둔 할 일을 한다
+	// ROULETTE 후 3초 대기가 끝나면 부른다. 미뤄 둔 탈락 알림을 보내고, 게임이 안 끝났으면 저장해 둔 할 일을 한다
 	public void afterRoulette() {
 		if (state != STATE_ROULETTE_WAIT) // 대기 중이 아니면(기다리는 동안 게임이 끝난 경우 등) 무시
 			return;
@@ -276,7 +276,7 @@ public class GameEngine {
 			room.WriteAll(table.revealMessage(null));
 			boolean lie = table.isLie();
 			table.clearLastPlay();
-			if (lie) { // 가짜가 있으면 낸 사람이 당기고, 2초 뒤 라운드 종료
+			if (lie) { // 가짜가 있으면 낸 사람이 당기고, 3초 뒤 라운드 종료
 				pullRoulette(p, AFTER_END_ROUND);
 				return;
 			}
@@ -303,9 +303,9 @@ public class GameEngine {
 			loser = findPlayer(table.getLastPlayer());
 		table.clearLastPlay();
 
-		if (forceCheck) // 강제 검사에서 판정이 한 번 일어나면 2초 뒤 라운드 종료
+		if (forceCheck) // 강제 검사에서 판정이 한 번 일어나면 3초 뒤 라운드 종료
 			pullRoulette(loser, AFTER_END_ROUND);
-		else // 2초 뒤 룰렛을 당긴 사람(탈락했으면 다음 사람)이 턴을 잡는다
+		else // 3초 뒤 룰렛을 당긴 사람(탈락했으면 다음 사람)이 턴을 잡는다
 			pullRoulette(loser, AFTER_START_IDX);
 	}
 
@@ -360,7 +360,7 @@ public class GameEngine {
 			result = Protocol.SUCCESS;
 		// 틀려도 진짜 배신자는 알리지 않는다
 		room.WriteAll(Protocol.ACCUSE_RESULT + Protocol.SEP + p.name + Protocol.SEP + target + Protocol.SEP + result);
-		if (result.equals(Protocol.FAIL)) { // 2초 뒤 고발한 사람의 턴을 다시 시작한다 (송민근 수정: 룰렛 대기)
+		if (result.equals(Protocol.FAIL)) { // 3초 뒤 고발한 사람의 턴을 다시 시작한다 (송민근 수정: 룰렛 대기)
 			pullRoulette(p, AFTER_SAME_TURN);
 			return;
 		}
@@ -369,7 +369,7 @@ public class GameEngine {
 	}
 
 	// 룰렛 당기기. 실탄 위치는 보내지 않고 결과와 당긴 횟수만 보낸다 (rules.md 3장)
-	// 결과는 바로 보내고, 화면이 연출을 보여 주는 2초 동안 기다린 뒤 after에 정한 일을 한다 (afterRoulette)
+	// 결과는 바로 보내고, 화면이 연출을 보여 주는 3초 동안 기다린 뒤 after에 정한 일을 한다 (afterRoulette)
 	private void pullRoulette(Player p, int after) {
 		pulledThisRound = true;
 		String result = p.roulette.pull();
@@ -378,7 +378,7 @@ public class GameEngine {
 		startIdx = players.indexOf(p); // 다음 턴과 다음 라운드 첫 턴은 이 사람부터
 		if (result.equals(Protocol.DEAD)) {
 			removePlayer(p); // 서버 판단은 바로 바꾼다. startIdx가 지금 방향의 다음 사람으로 바뀐다
-			pendingOut = p.name; // 탈락 알림(PLAYER_OUT)만 2초 뒤로 미룬다
+			pendingOut = p.name; // 탈락 알림(PLAYER_OUT)만 3초 뒤로 미룬다
 		}
 		state = STATE_ROULETTE_WAIT; // 기다리는 동안 들어온 게임 요청은 handle()에서 무시된다
 		afterWait = after;
@@ -493,7 +493,7 @@ public class GameEngine {
 		}
 	}
 
-	// ROULETTE 후 2초를 기다리는 스레드 (RoundWait와 같은 이유로 잠금 밖에서 기다린다)
+	// ROULETTE 후 3초를 기다리는 스레드 (RoundWait와 같은 이유로 잠금 밖에서 기다린다)
 	class RouletteWait extends Thread {
 		public void run() {
 			try {

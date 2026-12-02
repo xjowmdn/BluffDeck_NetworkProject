@@ -97,7 +97,7 @@ docs/       계획서, rules.md, protocol.md
 
 - `TurnTimer`는 `new TurnTimer(room, 턴번호)`로 만들고, 1초마다 `room.timerTick()`, 0초가 되면 `room.timerTimeout()`을 부릅니다.
 - `ROUND_END` 뒤에는 `GameEngine` 안의 `RoundWait` 스레드가 잠금 밖에서 3초(`GameEngine.ROUND_WAIT_SECONDS`) 기다린 뒤 `room.roundWaitDone()`을 부릅니다.
-- `ROULETTE` 뒤에는 `GameEngine` 안의 `RouletteWait` 스레드가 잠금 밖에서 2초(`GameEngine.ROULETTE_WAIT_SECONDS`) 기다린 뒤 `room.rouletteWaitDone()`을 부릅니다.
+- `ROULETTE` 뒤에는 `GameEngine` 안의 `RouletteWait` 스레드가 잠금 밖에서 3초(`GameEngine.ROULETTE_WAIT_SECONDS`) 기다린 뒤 `room.rouletteWaitDone()`을 부릅니다.
 - 탈락한 사람은 `GameEngine`의 플레이어 목록(턴 순서)에서 빠지고, 방에는 남아 관전합니다.
 
 ### GameEngine에서 CardTable 쓰는 방법
