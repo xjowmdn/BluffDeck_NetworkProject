@@ -38,6 +38,8 @@ public class ResultView extends JPanel {
 	private JLabel lblWinner;
 	private JLabel lblReason; // 사유와 배신자
 	private JLabel[][] lblRows = new JLabel[MAX_ROW][COL_X.length];
+	private Font rowFont; // decorate가 정해 준 줄의 글꼴과 글자색. 1위 강조를 되돌릴 때 쓴다
+	private Color rowColor;
 	private JButton btnRoom;
 	private JButton btnLeave;
 
@@ -84,6 +86,8 @@ public class ResultView extends JPanel {
 		btnLeave.addActionListener(action);
 		add(btnLeave);
 		Res.decorate(this); // 글자는 크림색, 버튼은 나무 판자 모양 (임동욱 추가)
+		rowFont = lblRows[0][0].getFont(); // decorate가 바꾼 뒤의 값을 기억해 둔다
+		rowColor = lblRows[0][0].getForeground();
 	}
 
 	class Myaction implements ActionListener {
@@ -119,9 +123,15 @@ public class ResultView extends JPanel {
 				lblRows[r][c + 1].setText(row[c]); // 0번 칸은 순위라서 한 칸씩 밀린다
 			}
 			if (r == 0) {
+				// 승자가 없으면 1위 강조를 하지 않는다 (나간 사람이 우승자처럼 보이지 않게)
 				for (int c = 0; c < COL_X.length; c++) {
-					lblRows[r][c].setFont(FONT_HEAD);
-					lblRows[r][c].setForeground(COLOR_FIRST);
+					if (!winner.equals(Protocol.EMPTY)) {
+						lblRows[r][c].setFont(FONT_HEAD);
+						lblRows[r][c].setForeground(COLOR_FIRST);
+					} else { // 전에 강조한 것이 남지 않게 다른 줄과 같은 값으로 되돌린다
+						lblRows[r][c].setFont(rowFont);
+						lblRows[r][c].setForeground(rowColor);
+					}
 				}
 			}
 		}
