@@ -110,8 +110,12 @@ public class ResultView extends JPanel {
 			lblWinner.setText("승자: " + winner);
 
 		String text = reason;
-		if (reason.equals(Protocol.WIN_LAST))
-			text = "마지막 생존";
+		if (reason.equals(Protocol.WIN_LAST)) {
+			if (winner.equals(Protocol.EMPTY)) // 승자가 없으면(생존자 0명) 마지막 생존이 아니다
+				text = "생존자 없음";
+			else
+				text = "마지막 생존";
+		}
 		else if (reason.equals(Protocol.WIN_TRAITOR))
 			text = "배신자 승리";
 		if (!traitor.equals(Protocol.EMPTY)) // 배신자 모드가 아니면 "-"
