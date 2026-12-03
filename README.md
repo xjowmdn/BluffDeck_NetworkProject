@@ -41,30 +41,30 @@
 
 ```
 src/
-  common/   Protocol (명령어 상수)                                  ← 있음
+  common/   Protocol (명령어 상수)
   server/   BluffServer(서버 화면·접속자 목록), AcceptServer(접속 받기),
-            UserService(클라이언트별 수신·명령어 분기)                ← 있음
-            RoomManager(방 목록·만들기·입장·나가기), Room(방 하나)     ← 있음
-            UdpServer(UDP 패킷을 받아 같은 방에 전달)                  ← 있음
+            UserService(클라이언트별 수신·명령어 분기)
+            RoomManager(방 목록·만들기·입장·나가기), Room(방 하나)
+            UdpServer(UDP 패킷을 받아 같은 방에 전달)
             Roulette(플레이어 한 명의 6칸 실린더),
-            TurnTimer(턴 하나의 20초를 세는 스레드)                    ← 있음
+            TurnTimer(턴 하나의 20초를 세는 스레드)
             Deck(카드 20장), CardTable(분배·내기 검사·판정, 소켓 없음),
-            CardTableTest(CardTable 단독 테스트)                     ← 있음
-            GameEngine(턴·라운드 진행, 룰렛·탈락, 연결 끊김)          ← 있음
-            Item(라운드마다 받는 아이템 1개. 효과는 GameEngine)        ← 있음
+            CardTableTest(CardTable 단독 테스트)
+            GameEngine(턴·라운드 진행, 룰렛·탈락, 연결 끊김)
+            Item(라운드마다 받는 아이템 1개. 효과는 GameEngine)
             Traitor(배신자·목표·고발 기록, 소켓 없음),
-            TraitorTest(Traitor 단독 테스트)                         ← 있음
+            TraitorTest(Traitor 단독 테스트)
   client/   ClientMain(접속 화면), NetworkClient(서버 연결·수신 스레드),
-            LobbyView(로비), WaitingRoomView(대기실)                  ← 있음
-            GameView(게임 화면. 카드 뒤집기 FlipThread, 룰렛 연출 RouletteThread) ← 있음
+            LobbyView(로비), WaitingRoomView(대기실)
+            GameView(게임 화면. 카드 뒤집기 FlipThread, 룰렛 연출 RouletteThread)
             TraitorPanel(게임 화면의 역할 표시·고발 칸),
-            ChatPanel(대기실·게임 화면의 채팅·이모티콘 칸)            ← 있음
-            VoiceClient(UDP 음성채팅: 마이크·재생)                      ← 있음
-            Res(공용 색상·글꼴·그림, 화면 꾸미기), Sound(효과음 재생)   ← 있음
-            ResultView(결과 화면. GameView 안에 붙는 패널)            ← 있음
-images/     카드·동전·이모티콘·테이블·배경·제목·룰렛·아이템 그림 (도트, 2배 크기)  ← 있음
-fonts/      Galmuri11 도트 글꼴과 라이선스(OFL.txt)                    ← 있음
-sounds/     8비트 효과음 17개 (wav)                                    ← 있음
+            ChatPanel(대기실·게임 화면의 채팅·이모티콘 칸)
+            VoiceClient(UDP 음성채팅: 마이크·재생)
+            Res(공용 색상·글꼴·그림, 화면 꾸미기), Sound(효과음 재생)
+            ResultView(결과 화면. GameView 안에 붙는 패널)
+images/     카드·동전·이모티콘·테이블·배경·제목·룰렛·아이템 그림 (도트, 2배 크기)
+fonts/      Galmuri11 도트 글꼴과 라이선스(OFL.txt)
+sounds/     8비트 효과음 17개 (wav)
 docs/       계획서, rules.md, protocol.md
 .project, .classpath, .settings/   Eclipse 프로젝트 설정 (같이 올림)
 ```

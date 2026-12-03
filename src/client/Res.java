@@ -185,9 +185,9 @@ public class Res {
 		private static final long serialVersionUID = 1L;
 		private static final Color ROW_A = PAPER;
 		private static final Color ROW_B = new Color(222, 202, 156); // 한 줄씩 번갈아 색을 바꾼다
-		private ImageIcon gold = coin("GOLD");
-		private ImageIcon silver = coin("SILVER");
-		private ImageIcon busy = coin("BRONZE"); // 게임 중인 방
+		private ImageIcon gold = coin(Protocol.GOLD);
+		private ImageIcon silver = coin(Protocol.SILVER);
+		private ImageIcon busy = coin(Protocol.BRONZE); // 게임 중인 방
 
 		@Override
 		public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected,
