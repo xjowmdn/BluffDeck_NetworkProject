@@ -29,7 +29,12 @@ public class VoiceClient {
 	private static final int CHECK_MS = 100; // 음성이 안 올 때도 이 간격으로 말이 끝났는지 확인한다
 
 	// 음성 듣기 (Res.makeVoiceCheck). 화면 스레드가 바꾸고 ListenVoice가 읽으므로 volatile (강의자료 07)
-	public static volatile boolean listen = true;
+	// 여러 곳에서 직접 바꾸지 못하게 private으로 두고 setListen으로만 바꾼다
+	private static volatile boolean listen = true;
+
+	public static void setListen(boolean value) {
+		listen = value;
+	}
 
 	private NetworkClient network; // 말하는 사람을 화면에 알릴 곳
 	private InetAddress serverAddress;
@@ -127,6 +132,7 @@ public class VoiceClient {
 						sendPacket(Protocol.UDP_VOICE, buffer, n);
 				}
 			} catch (InterruptedException e) {
+				// 전 스레드를 기다리다 끊긴 경우. 마이크를 열지 않고 끝낸다
 			} catch (IOException e) {
 				if (socket.isClosed() == false)
 					network.voiceError("음성을 보내지 못했습니다");

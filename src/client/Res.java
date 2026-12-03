@@ -18,8 +18,6 @@ import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
-import javax.swing.event.ChangeEvent;
-import javax.swing.event.ChangeListener;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -258,16 +256,22 @@ public class Res {
 	// ---------- 효과음 켜기·끄기 ----------
 	// 대기실과 게임 화면의 체크박스가 같은 모델(체크 상태)을 같이 쓴다. 한쪽에서 바꾸면 다른 쪽도 바뀐다
 	// 따로 두면 게임에서 끈 것이 숨어 있던 대기실 체크박스에는 켜진 채로 남는다
-	private static final JToggleButton.ToggleButtonModel SOUND_MODEL = new JToggleButton.ToggleButtonModel();
-	private static final JToggleButton.ToggleButtonModel VOICE_MODEL = new JToggleButton.ToggleButtonModel();
+	// 처음에는 체크된 상태(켜짐)로 시작한다. Sound, VoiceClient의 처음 값도 켜짐이다
+	private static final JToggleButton.ToggleButtonModel SOUND_MODEL = checkedModel();
+	private static final JToggleButton.ToggleButtonModel VOICE_MODEL = checkedModel();
+
+	private static JToggleButton.ToggleButtonModel checkedModel() {
+		JToggleButton.ToggleButtonModel model = new JToggleButton.ToggleButtonModel();
+		model.setSelected(true);
+		return model;
+	}
 
 	public static JCheckBox makeSoundCheck() {
-		JCheckBox chk = new JCheckBox("효과음");
-		SOUND_MODEL.setSelected(Sound.on);
+		final JCheckBox chk = new JCheckBox("효과음");
 		chk.setModel(SOUND_MODEL);
-		chk.addChangeListener(new ChangeListener() {
-			public void stateChanged(ChangeEvent e) {
-				Sound.on = SOUND_MODEL.isSelected();
+		chk.addActionListener(new ActionListener() { // 사용자가 눌렀을 때만 불린다
+			public void actionPerformed(ActionEvent e) {
+				Sound.setOn(chk.isSelected());
 			}
 		});
 		return chk;
@@ -275,12 +279,11 @@ public class Res {
 
 	// 음성 듣기 켜기·끄기. 한 PC에서 창을 여러 개 켤 때 소리가 겹치지 않게 창마다 끌 수 있다 (계획서 11장)
 	public static JCheckBox makeVoiceCheck() {
-		JCheckBox chk = new JCheckBox("음성 듣기");
-		VOICE_MODEL.setSelected(VoiceClient.listen);
+		final JCheckBox chk = new JCheckBox("음성 듣기");
 		chk.setModel(VOICE_MODEL);
-		chk.addChangeListener(new ChangeListener() {
-			public void stateChanged(ChangeEvent e) {
-				VoiceClient.listen = VOICE_MODEL.isSelected();
+		chk.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				VoiceClient.setListen(chk.isSelected());
 			}
 		});
 		return chk;

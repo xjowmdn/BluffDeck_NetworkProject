@@ -92,6 +92,7 @@ public class Room {
 			try {
 				no = Integer.parseInt(text.trim());
 			} catch (NumberFormatException e) {
+				// 숫자가 아니면 no가 -1로 남아 바로 아래에서 거절된다
 			}
 			if (no < 0 || no >= Protocol.EMOJI_COUNT) {
 				user.WriteOne(Protocol.ERROR + Protocol.SEP + "없는 이모티콘입니다");

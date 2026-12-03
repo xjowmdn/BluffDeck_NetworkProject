@@ -694,6 +694,7 @@ public class GameView extends JFrame {
 			if (idx >= 0 && idx < ChatPanel.EMOJI_NAMES.length)
 				box.showEmoji(idx);
 		} catch (NumberFormatException e) {
+			// 번호가 숫자가 아니면 표시하지 않는다 (임동욱 추가)
 		}
 	}
 

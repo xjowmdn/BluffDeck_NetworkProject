@@ -12,7 +12,13 @@ import javax.sound.sampled.LineListener;
 // sounds 폴더의 "이름.wav"를 한 번 재생한다. 소리는 모두 직접 만든 8비트 효과음이다.
 public class Sound {
 
-	public static boolean on = true; // false면 소리를 내지 않는다
+	// false면 소리를 내지 않는다. 바꾸는 곳은 효과음 체크박스(Res.makeSoundCheck) 한 곳뿐이라 setOn으로만 바꾼다.
+	// 연출 스레드에서도 play를 부르므로 volatile (강의자료 07)
+	private static volatile boolean on = true;
+
+	public static void setOn(boolean value) {
+		on = value;
+	}
 
 	// 소리가 겹쳐도 되도록 재생할 때마다 새 Clip을 연다. 다 재생하면 닫아서 자원을 돌려준다
 	public static void play(String name) {

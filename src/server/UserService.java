@@ -82,6 +82,8 @@ public class UserService extends Thread {
 				server.AppendText("[받음] " + who() + " : " + msg);
 
 				String[] args = msg.split(Protocol.SEP_REGEX); // "명령어|인자1|인자2" 를 | 기준으로 나눈다
+				if (args.length == 0) // "|" 만 온 경우 split 결과가 빈 배열이다 (임동욱 추가)
+					continue;
 
 				// 로그인 전에는 LOGIN 말고 다른 요청은 받지 않는다
 				if (userName == null && !args[0].equals(Protocol.LOGIN)) {
@@ -150,6 +152,10 @@ public class UserService extends Thread {
 				server.AppendText(who() + " 연결 끊김");
 				logout();
 				return;
+			} catch (RuntimeException e) {
+				// 잘못된 메시지 하나 때문에 이 스레드가 끝나면 이 사람의 요청을 더는 받지 못한다.
+				// 언체크 예외는 잡지 않으면 스레드가 강제 종료되므로(강의자료 18) 여기서 잡고 다음 메시지를 기다린다 (임동욱 추가)
+				server.AppendText(who() + " 메시지 처리 중 오류: " + e);
 			}
 		}
 	}

@@ -80,6 +80,7 @@ public class NetworkClient {
 			try {
 				socket.close();
 			} catch (IOException e1) {
+				// 닫다가 난 예외는 더 할 일이 없다
 			}
 		}
 	}
@@ -97,6 +98,7 @@ public class NetworkClient {
 			if (socket != null)
 				socket.close();
 		} catch (IOException e) {
+			// 이미 닫혀 있는 경우 등. 더 할 일이 없다
 		}
 	}
 
