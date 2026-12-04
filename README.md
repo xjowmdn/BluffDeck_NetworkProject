@@ -141,7 +141,7 @@ docs/       계획서, rules.md, protocol.md
 | click | 꾸민 버튼 | pick | 손패 고르기 |
 | play | 카드 냄 | flip / doubt | 강제 검사 / 의심으로 공개 |
 | truth / lie | 뒤집기 끝(진실/거짓) | safe / bang | 룰렛 생존 / 탈락 |
-| spin | (룰렛 연출용, 아직 안 씀) | turn | 내 차례 |
+| spin | 룰렛 돌리기 시작 | turn | 내 차례 |
 | tick | 내 차례 남은 5초 | start | 라운드 시작 |
 | win / lose | 결과 | chat / pop | 채팅 / 이모티콘 |
 
