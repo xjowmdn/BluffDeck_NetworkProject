@@ -20,6 +20,7 @@ import common.Protocol;
 
 // UDP 음성채팅 (F15, protocol.md 12장). 말하기 버튼을 누르고 있는 동안만 마이크를 켜서 보낸다.
 // 스레드 3개: 주소를 알리는 HelloThread, 음성을 받아 재생하는 ListenVoice, 말하는 동안만 있는 MicThread
+// 손 움직임(F16)도 같은 소켓으로 보내고 받는다. 다시 보내는 HoverThread를 하나 더 둔다 (송민근 추가)
 public class VoiceClient {
 
 	// 8000Hz 16비트 모노 (전화 정도의 음질). 1초에 16000바이트라서 640바이트가 0.04초 분량이다
@@ -27,6 +28,8 @@ public class VoiceClient {
 	private static final int HELLO_MS = 5000; // 주소를 다시 알리는 간격
 	private static final int TALK_OFF_MS = 300; // 이만큼 음성이 안 오면 말이 끝난 것으로 본다
 	private static final int CHECK_MS = 100; // 음성이 안 올 때도 이 간격으로 말이 끝났는지 확인한다
+	private static final int HOVER_RESEND_MS = 200; // 같은 칸에 있는 동안 손 움직임을 다시 보내는 간격 (F16, 송민근 추가)
+	private static final int HOVER_OFF_MS = 600; // 이만큼 손 움직임이 안 오면 표시를 끈다 (송민근 추가)
 
 	// 음성 듣기 (Res.makeVoiceCheck). 화면 스레드가 바꾸고 ListenVoice가 읽으므로 volatile (강의자료 07)
 	// 여러 곳에서 직접 바꾸지 못하게 private으로 두고 setListen으로만 바꾼다
@@ -42,6 +45,8 @@ public class VoiceClient {
 	private int key; // 서버가 준 내 번호
 	private DatagramSocket socket;
 	private MicThread mic = null;
+	// 지금 마우스를 올린 손패 칸. 화면 스레드가 바꾸고 HoverThread가 읽으므로 volatile (송민근 추가)
+	private volatile int hoverCell = Protocol.HOVER_NONE;
 
 	public VoiceClient(NetworkClient network, InetAddress serverAddress, int serverPort, int key) throws IOException {
 		this.network = network;
@@ -52,6 +57,7 @@ public class VoiceClient {
 		socket.setSoTimeout(CHECK_MS); // receive가 이 시간마다 깨어나게 한다
 		new HelloThread().start();
 		new ListenVoice().start();
+		new HoverThread().start(); // (송민근 추가)
 	}
 
 	// 소켓을 닫으면 기다리던 receive에서 예외가 나고 스레드들이 끝난다
@@ -73,7 +79,7 @@ public class VoiceClient {
 			mic.stop = true;
 	}
 
-	// 종류 + 번호 + 소리. HELLO는 소리가 0바이트이다
+	// 종류 + 번호 + 소리. HELLO는 소리가 0바이트이다. 손 움직임은 소리 자리에 칸 1바이트를 넣는다 (송민근 추가)
 	private void sendPacket(int type, byte[] sound, int length) throws IOException {
 		ByteArrayOutputStream bytes = new ByteArrayOutputStream();
 		DataOutputStream out = new DataOutputStream(bytes);
@@ -95,6 +101,46 @@ public class VoiceClient {
 				}
 				try {
 					Thread.sleep(HELLO_MS);
+				} catch (InterruptedException e) {
+					return;
+				}
+			}
+		}
+	}
+
+	// ---------- 손 움직임 보내기 (F16, 송민근 추가) ----------
+
+	// 손패 칸에 마우스를 올리거나 뗐다. 칸이 바뀔 때만 바로 보낸다 (마우스가 움직일 때마다 보내지 않는다)
+	// HoverThread와 동시에 보내면 순서가 바뀔 수 있어서 synchronized
+	public synchronized void setHover(int cell) {
+		if (cell == hoverCell)
+			return;
+		hoverCell = cell;
+		sendHover(cell);
+	}
+
+	// 같은 칸에 있는 동안 다시 보낸다. 치움(HOVER_NONE)은 다시 보내지 않는다
+	private synchronized void resendHover() {
+		if (hoverCell != Protocol.HOVER_NONE)
+			sendHover(hoverCell);
+	}
+
+	private void sendHover(int cell) {
+		byte[] data = { (byte) cell }; // 255도 1바이트에 들어간다 (서버는 readUnsignedByte로 읽는다)
+		try {
+			sendPacket(Protocol.UDP_HOVER, data, 1);
+		} catch (IOException e) {
+			// UDP라 빠져도 되고, 같은 칸이면 0.2초 뒤에 다시 보낸다
+		}
+	}
+
+	// 같은 칸에 있는 동안 0.2초마다 다시 보내는 스레드. UDP는 빠질 수 있어서 HelloThread처럼 계속 보낸다
+	class HoverThread extends Thread {
+		public void run() {
+			while (socket.isClosed() == false) {
+				resendHover();
+				try {
+					Thread.sleep(HOVER_RESEND_MS);
 				} catch (InterruptedException e) {
 					return;
 				}
@@ -186,9 +232,21 @@ public class VoiceClient {
 		}
 	}
 
-	// 서버가 전해 준 음성을 받는 스레드
+	// 손 움직임을 보낸 사람 한 명 (F16, 송민근 추가). ListenVoice 스레드만 쓴다
+	class Hover {
+		String name;
+		int cell = Protocol.HOVER_NONE; // 화면에 알린 칸
+		long lastTime; // 마지막으로 손 움직임이 온 시각
+
+		Hover(String name) {
+			this.name = name;
+		}
+	}
+
+	// 서버가 전해 준 음성과 손 움직임을 받는 스레드
 	class ListenVoice extends Thread {
 		private Vector<Speaker> speakers = new Vector<Speaker>();
+		private Vector<Hover> hovers = new Vector<Hover>(); // (송민근 추가)
 
 		public void run() {
 			byte[] buffer = new byte[1024];
@@ -205,6 +263,7 @@ public class VoiceClient {
 					// 소켓이 닫혔으면 while 조건에서 끝난다. 잘못된 패킷이면 다음 것을 기다린다
 				}
 				checkTalkEnd();
+				checkHoverEnd(); // (송민근 추가)
 			}
 			for (int i = 0; i < speakers.size(); i++) {
 				if (speakers.get(i).line != null)
@@ -212,11 +271,17 @@ public class VoiceClient {
 			}
 		}
 
-		// 종류 + 닉네임 + 소리
+		// 종류 + 닉네임 + 소리 (손 움직임은 소리 대신 칸 1바이트)
 		private void handle(DatagramPacket packet) throws IOException {
 			DataInputStream in = new DataInputStream(
 					new ByteArrayInputStream(packet.getData(), packet.getOffset(), packet.getLength()));
-			if (in.readByte() != Protocol.UDP_VOICE)
+			int type = in.readByte();
+			if (type == Protocol.UDP_HOVER) { // (송민근 추가)
+				String hoverName = in.readUTF();
+				handleHover(hoverName, in.readUnsignedByte());
+				return;
+			}
+			if (type != Protocol.UDP_VOICE)
 				return;
 			String name = in.readUTF();
 			byte[] sound = new byte[in.available()];
@@ -229,6 +294,39 @@ public class VoiceClient {
 			if (speaker.talking == false) { // 패킷마다 화면을 바꾸지 않고 말을 시작할 때만 알린다
 				speaker.talking = true;
 				network.talkChanged(name, true);
+			}
+		}
+
+		// 손 움직임 하나 (송민근 추가). 같은 칸이 계속 오면 시각만 바꾸고 화면은 칸이 바뀔 때만 알린다
+		private void handleHover(String name, int cell) {
+			Hover hover = findHover(name);
+			hover.lastTime = System.currentTimeMillis();
+			if (hover.cell != cell) {
+				hover.cell = cell;
+				network.hoverChanged(name, cell);
+			}
+		}
+
+		// 처음 손 움직임을 보낸 사람이면 새로 만든다 (송민근 추가)
+		private Hover findHover(String name) {
+			for (int i = 0; i < hovers.size(); i++) {
+				if (hovers.get(i).name.equals(name))
+					return hovers.get(i);
+			}
+			Hover hover = new Hover(name);
+			hovers.add(hover);
+			return hover;
+		}
+
+		// 0.6초 동안 손 움직임이 안 온 사람은 표시를 끈다. 치움 패킷이 빠졌거나 그 사람이 나간 경우 (송민근 추가)
+		private void checkHoverEnd() {
+			long now = System.currentTimeMillis();
+			for (int i = 0; i < hovers.size(); i++) {
+				Hover hover = hovers.get(i);
+				if (hover.cell != Protocol.HOVER_NONE && now - hover.lastTime > HOVER_OFF_MS) {
+					hover.cell = Protocol.HOVER_NONE;
+					network.hoverChanged(hover.name, Protocol.HOVER_NONE);
+				}
 			}
 		}
 

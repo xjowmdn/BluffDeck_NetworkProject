@@ -156,6 +156,22 @@ public class NetworkClient {
 			gameView.getChatPanel().setTalk(on);
 	}
 
+	// 손 움직임 보내기 (F16, 송민근 추가). 음성채팅을 못 쓰면 손 움직임도 안 보낸다. 게임에는 상관없어서 안내도 띄우지 않는다
+	public void sendHover(int cell) {
+		if (voice != null)
+			voice.setHover(cell);
+	}
+
+	// 다른 사람의 손 움직임이 바뀌었다 (송민근 추가). VoiceClient의 스레드에서 부르므로 invokeLater
+	public void hoverChanged(final String name, final int cell) {
+		SwingUtilities.invokeLater(new Runnable() {
+			public void run() {
+				if (gameView != null)
+					gameView.showHover(name, cell);
+			}
+		});
+	}
+
 	// 음성 안내는 채팅창에 나에게만 적는다
 	public void voiceError(final String text) {
 		SwingUtilities.invokeLater(new Runnable() {

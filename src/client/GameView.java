@@ -73,6 +73,12 @@ public class GameView extends JFrame {
 	private static final int REVEAL_WAIT_MS = 500; // 판정 직후면 카드 뒤집기가 먼저 보이도록 기다리는 시간
 	private static final int ROULETTE_SHOW_MS = 800; // 멈춘 뒤 결과를 보여 주는 시간
 	private static final int BOARD_MIN_W = 160; // 룰렛 판의 최소 폭
+	// 손 움직임 칸 (F16). 상대 칸 오른쪽 가운데에 손패 수만큼 작은 칸을 둔다
+	private static final int HOVER_W = 10;
+	private static final int HOVER_H = 14;
+	private static final int HOVER_GAP = 3;
+	private static final Color COLOR_HOVER_OFF = Res.WOOD_LIGHT; // 평소 칸
+	private static final Color COLOR_HOVER_ON = Res.GOLD; // 상대가 마우스를 올린 칸
 
 	private JPanel contentPane;
 	private Vector<PlayerBox> boxes = new Vector<PlayerBox>(); // 처음 턴 순서대로 (나 포함)
@@ -142,6 +148,7 @@ public class GameView extends JFrame {
 	private String pendResult = "";
 	private String pendCount = "";
 	private Random random = new Random(); // 실린더가 멈출 칸 (화면 연출용)
+	private int hoverIndex = Protocol.HOVER_NONE; // 내가 지금 마우스를 올린 손패 칸 (F16)
 
 	// names: GAME_STARTED의 "닉1,닉2,..." (처음 방향의 턴 순서)
 	public GameView(NetworkClient network, WaitingRoomView waiting, String userName, String names) {
@@ -206,6 +213,7 @@ public class GameView extends JFrame {
 		for (int i = 1; i < n; i++) {
 			int idx = (myIdx + i) % n;
 			boxes.get(idx).setBounds(startX + (i - 1) * 225, 10, 220, 95);
+			boxes.get(idx).makeHoverCells(); // 상대 칸에만 손 움직임 칸을 둔다. 크기가 정해진 뒤에 만든다
 		}
 	}
 
@@ -423,6 +431,7 @@ public class GameView extends JFrame {
 		boolean out = false; // 탈락하거나 나갔는지
 		JLabel lblEmoji; // 받은 이모티콘 (임동욱 추가)
 		JLabel lblVoice; // 말하는 동안 보이는 마이크 그림 (임동욱 추가)
+		JLabel[] lblHovers = null; // 손 움직임 칸 (F16). 내 칸에는 없다
 		int emojiCount = 0; // 이모티콘을 받은 횟수. 새 이모티콘이 오면 이전 타이머가 지우지 않게 한다
 		String result = "생존"; // 결과 화면에 적을 사유
 		// 결과 화면용 기록. 재장전하면 ROULETTE의 당긴횟수가 0부터 다시 세므로 받은 메시지 수를 따로 센다
@@ -466,6 +475,36 @@ public class GameView extends JFrame {
 			lblVoice.setSize(24, 24);
 			lblVoice.setVisible(false);
 			add(lblVoice);
+		}
+
+		// 손 움직임 칸 5개를 오른쪽 가운데에 만든다 (F16)
+		// 상대 장수와 상관없이 항상 5칸: 장수에 맞추면 칸을 줄이는 순간과 PLAYED가 오는 순간이 어긋나 보인다
+		// 오른쪽 끝을 이모티콘(오른쪽 위)과 맞추고, 위아래는 이모티콘과 마이크(오른쪽 아래) 사이에 둔다
+		void makeHoverCells() {
+			lblHovers = new JLabel[HAND_SIZE];
+			int totalW = HAND_SIZE * HOVER_W + (HAND_SIZE - 1) * HOVER_GAP;
+			int x = getWidth() - 8 - totalW; // 이모티콘 오른쪽 끝(getWidth() - 40 + 32)과 같은 곳에서 끝난다
+			int y = (getHeight() - HOVER_H) / 2;
+			for (int i = 0; i < HAND_SIZE; i++) {
+				lblHovers[i] = new JLabel();
+				lblHovers[i].setOpaque(true); // 배경색이 보이게 한다
+				lblHovers[i].setBackground(COLOR_HOVER_OFF);
+				lblHovers[i].setBorder(BorderFactory.createLineBorder(COLOR_LINE, 1));
+				lblHovers[i].setBounds(x + i * (HOVER_W + HOVER_GAP), y, HOVER_W, HOVER_H);
+				add(lblHovers[i]);
+			}
+		}
+
+		// 상대가 보고 있는 칸만 밝게 한다. HOVER_NONE이면 모두 어둡게
+		void showHover(int cell) {
+			if (lblHovers == null)
+				return;
+			for (int i = 0; i < HAND_SIZE; i++) {
+				if (i == cell)
+					lblHovers[i].setBackground(COLOR_HOVER_ON);
+				else
+					lblHovers[i].setBackground(COLOR_HOVER_OFF);
+			}
 		}
 
 		// 말하는 동안 오른쪽 아래에 마이크 그림을 보여 준다 (임동욱 추가)
@@ -675,13 +714,30 @@ public class GameView extends JFrame {
 		public void mouseEntered(MouseEvent e) {
 			if (picked[index] == false)
 				btnCards[index].setLocation(170 + index * 78, CARD_Y - HOVER_UP);
+			setHover(index); // 같은 방 사람에게 칸 번호를 알린다 (F16)
 		}
 
 		@Override
 		public void mouseExited(MouseEvent e) {
 			if (picked[index] == false)
 				btnCards[index].setLocation(170 + index * 78, CARD_Y);
+			if (hoverIndex == index) // 다른 칸에 먼저 들어간 경우에는 치우지 않는다
+				setHover(Protocol.HOVER_NONE);
 		}
+	}
+
+	// 내가 마우스를 올린 칸을 바꾸고 보낸다 (F16). 칸이 바뀌었는지는 VoiceClient가 확인한다
+	private void setHover(int index) {
+		hoverIndex = index;
+		network.sendHover(index);
+	}
+
+	// 다른 사람의 손 움직임 표시 (F16, NetworkClient가 부름). 빠진 사람은 손패가 없으므로 무시한다
+	public void showHover(String name, int cell) {
+		PlayerBox box = findBox(name);
+		if (box == null || box.out)
+			return;
+		box.showHover(cell);
 	}
 
 	// EMOJI_MSG를 보낸 사람의 자리에 이모티콘을 띄운다 (NetworkClient가 부름)
@@ -929,6 +985,10 @@ public class GameView extends JFrame {
 		for (int i = 0; i < HAND_SIZE; i++) {
 			if (i >= hand.size()) {
 				btnCards[i].setVisible(false);
+				// 마우스가 올라가 있던 버튼이 사라지면 mouseExited가 오지 않을 수 있어서 직접 치운다 (F16)
+				// 카드를 내서 손패가 줄 때, 탈락·게임 종료로 손패를 비울 때(setHand(EMPTY))가 여기로 온다
+				if (i == hoverIndex)
+					setHover(Protocol.HOVER_NONE);
 				continue;
 			}
 			// 카드 그림을 넣고, 고른 카드는 위로 들어 올린다 (임동욱 수정)
@@ -1163,6 +1223,7 @@ public class GameView extends JFrame {
 			box.lblHand.setText("남은 카드 0");
 			box.setBackground(COLOR_OUT_BOX);
 			box.setTurn(false);
+			box.showHover(Protocol.HOVER_NONE); // 밝은 칸이 남지 않게 끈다. 이후 손 움직임은 showHover가 무시한다 (F16)
 			if (reason.equals(Protocol.OUT_ROULETTE))
 				box.setState("탈락 (룰렛)", COLOR_DEAD);
 			else
@@ -1270,6 +1331,7 @@ public class GameView extends JFrame {
 	// 대기실의 참가자 정보는 숨겨져 있는 동안 받은 ROOM_INFO로 이미 최신이다
 	public void backToRoom() {
 		cancelRoulette();
+		setHover(Protocol.HOVER_NONE); // 창을 닫으면 mouseExited가 오지 않으므로 손 움직임을 치운다 (F16)
 		network.setGameView(null); // 이후의 ERROR는 대기실 상태 줄에 뜬다
 		waiting.setLocation(getLocation());
 		waiting.setVisible(true);
@@ -1279,6 +1341,7 @@ public class GameView extends JFrame {
 
 	// 결과 화면의 나가기: 방에서 나가 로비로 간다
 	public void leaveRoom() {
+		setHover(Protocol.HOVER_NONE); // (F16) backToRoom과 같은 이유
 		network.setGameView(null);
 		waiting.setLocation(getLocation()); // 로비가 대기실 위치에 뜨므로 이 창 자리로 맞춘다
 		waiting.leaveRoom();

@@ -86,6 +86,8 @@ public class Protocol {
 	// UDP 패킷의 첫 바이트(종류)
 	public static final int UDP_HELLO = 1;
 	public static final int UDP_VOICE = 2;
+	public static final int UDP_HOVER = 3; // 손 움직임: 마우스를 올린 손패 칸 번호 (F16, 송민근 추가)
+	public static final int HOVER_NONE = 255; // 손패 칸에서 마우스를 뗌. 칸은 1바이트(0~255)라서 칸 번호와 겹치지 않는 255를 쓴다 (송민근 추가)
 	public static final int VOICE_BYTES = 640; // 음성 패킷 하나의 최대 소리 크기 (8000Hz 16비트 0.04초)
 
 	// ---------- 메시지 안에 들어가는 값 ----------
