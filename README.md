@@ -28,6 +28,32 @@
    - 손 움직임 표시: 게임 중 내 손패 카드에 마우스를 올리면 다른 사람 화면의 내 이름 칸 오른쪽 작은 칸 5개 중 그 위치가 밝아집니다(UDP, 카드 종류는 보내지 않음).
 3. 한 PC에서 테스트할 때는 클라이언트를 여러 개 실행합니다.
 
+### 서버를 창 없이 실행 (배포용)
+
+EC2처럼 화면이 없는 서버 컴퓨터에서는 창을 띄울 수 없으므로, 실행할 때 포트 번호를 주면 창 없이 바로 서버가 시작되고 로그는 콘솔에 출력됩니다. 포트 번호 없이 실행하면 지금처럼 창이 뜹니다. 서버에는 `server`, `common` 패키지만 있으면 됩니다.
+
+1. 컴파일한 클래스로 실행 (저장소 폴더에서)
+   ```
+   javac -encoding UTF-8 -d out src/common/*.java src/server/*.java
+   java -cp out server.BluffServer 30000
+   ```
+   `Bluff Deck Server Running.. (port 30000)`이 나오면 접속을 받을 수 있습니다. 숫자가 아닌 값을 주면 안내만 출력하고 끝납니다.
+2. jar로 묶어서 실행 (서버 컴퓨터에는 jar 파일 하나만 올리면 됨)
+   ```
+   cd out
+   jar cfe BluffServer.jar server.BluffServer server common
+   java -jar BluffServer.jar 30000
+   ```
+   `cfe`의 `e`는 실행할 main 클래스를 정하는 옵션이라 `java -jar`만으로 실행됩니다. `out` 폴더와 jar 파일은 저장소에 올리지 않습니다.
+3. EC2 보안 그룹 인바운드 규칙에서 **TCP 30000과 UDP 30000을 모두** 엽니다. 강의자료 21에서는 TCP만 열었지만, 이 게임은 음성채팅과 손 움직임 표시를 같은 번호의 UDP로 주고받기 때문에 UDP를 열지 않으면 게임은 되지만 음성과 손 움직임이 전달되지 않습니다.
+4. 터미널(SSH)을 닫아도 서버가 계속 돌게 하려면 `nohup`으로 실행합니다. 로그는 `server.log`에 쌓입니다.
+   ```
+   nohup java -jar BluffServer.jar 30000 > server.log 2>&1 &
+   tail -f server.log          # 로그 보기 (Ctrl+C로 보기만 끝냄)
+   pkill -f BluffServer.jar    # 서버 끄기
+   ```
+5. 클라이언트에서는 서버 IP 칸에 EC2의 퍼블릭 IP를 입력합니다.
+
 ## Eclipse에서 가져오기
 
 저장소 폴더 자체가 Eclipse 프로젝트(`BluffDeck`)입니다. 새 프로젝트를 만들지 말고 가져오기만 합니다.
