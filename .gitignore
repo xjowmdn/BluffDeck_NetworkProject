@@ -4,6 +4,8 @@
 # Java 컴파일 결과
 bin/
 *.class
+out/
+*.jar
 
 # Eclipse 작업 공간 설정 (개인 PC마다 다름)
 .metadata/
