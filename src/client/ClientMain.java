@@ -8,6 +8,7 @@ import java.awt.event.WindowEvent;
 import java.io.IOException;
 
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -105,7 +106,11 @@ public class ClientMain extends JFrame {
 		lblStatus.setHorizontalAlignment(SwingConstants.CENTER);
 		lblStatus.setBounds(180, 390, 600, 30);
 		contentPane.add(lblStatus);
+		JCheckBox chkBgm = Res.makeBgmCheck(); // 배경음악 켜기·끄기 (모든 화면이 체크 상태를 같이 쓴다)
+		chkBgm.setBounds(861, 26, 73, 26); // 로비와 같은 자리
+		contentPane.add(chkBgm);
 		Res.decorate(contentPane); // 글꼴과 색을 도트 그림에 맞춘다
+		Sound.playBgm("title"); // 화면마다 다른 배경음악 (Sound 참고)
 		Res.addBoard(contentPane, 300, 178, 360, 210); // 입력칸 뒤의 판
 
 		// 버튼을 누르거나 입력칸에서 Enter를 쳐도 접속하도록 같은 리스너를 붙인다
@@ -197,6 +202,7 @@ public class ClientMain extends JFrame {
 		lobby.setVisible(true);
 		Res.fadeIn(lobby);
 		setVisible(false);
+		Sound.playBgm("lobby"); // 화면마다 다른 배경음악
 		network.send(Protocol.ROOM_LIST_REQ); // 로비에 들어가면 방 목록부터 받는다 (protocol.md 1장)
 	}
 
@@ -210,6 +216,7 @@ public class ClientMain extends JFrame {
 	// 접속 후에 서버와 연결이 끊겼을 때
 	public void connectionLost() {
 		setVisible(true); // 로비·대기실에 있었으면 이 창이 숨겨져 있으므로 다시 보여 준다
+		Sound.playBgm("title");
 		Res.fadeIn(this);
 		showStatus("서버와 연결이 끊겼습니다. 다시 접속하세요.");
 		btnConnect.setEnabled(true);

@@ -91,15 +91,15 @@ public class WaitingRoomView extends JFrame {
 		lblStatus.setBounds(40, 430, 880, 30);
 		contentPane.add(lblStatus);
 		JCheckBox chkSound = Res.makeSoundCheck(); // 효과음 켜기·끄기
-		chkSound.setBounds(820, 26, 100, 26);
+		chkSound.setBounds(853, 26, 61, 26); // 체크박스 3개를 오른쪽 판 끝에 맞춰 같은 간격으로 둔다
 		contentPane.add(chkSound);
 		JCheckBox chkVoice = Res.makeVoiceCheck(); // 음성 듣기
-		chkVoice.setBounds(716, 26, 100, 26);
+		chkVoice.setBounds(757, 26, 78, 26);
 		contentPane.add(chkVoice);
 		JCheckBox chkBgm = Res.makeBgmCheck(); // 배경음악
-		chkBgm.setBounds(600, 26, 112, 26);
+		chkBgm.setBounds(666, 26, 73, 26);
 		contentPane.add(chkBgm);
-		Sound.startBgm(); // 대기실부터 배경음악을 튼다. 이미 나오고 있으면 그대로 이어진다
+		Sound.playBgm("room"); // 화면마다 다른 배경음악
 		Res.decorate(contentPane); // 글꼴과 색을 도트 그림에 맞춘다
 		Res.addBoard(contentPane, 26, 62, 428, 246); // 참가자 목록 뒤의 판
 		// 덱 구성 안내: 작은 카드 그림과 장수 (rules.md 1장)
@@ -158,6 +158,7 @@ public class WaitingRoomView extends JFrame {
 		lobby.showStatus("방에서 나왔습니다");
 		lobby.setVisible(true);
 		Res.fadeIn(lobby);
+		Sound.playBgm("lobby");
 		dispose();
 	}
 
@@ -213,6 +214,7 @@ public class WaitingRoomView extends JFrame {
 		gameView.setVisible(true);
 		Res.fadeIn(gameView);
 		setVisible(false); // 게임이 끝나면 다시 보여 준다
+		Sound.playBgm("game"); // (임동욱 추가)
 	}
 
 	public ChatPanel getChatPanel() {

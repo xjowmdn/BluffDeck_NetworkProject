@@ -42,23 +42,29 @@ public class Sound {
 	}
 
 	// ---------- 배경음악 ----------
-	// 효과음과 따로 켜고 끈다(Res.makeBgmCheck). Clip 하나를 끝없이 반복 재생한다.
-	// 아래 메서드들은 모두 화면 스레드에서만 부르지만, 같은 Clip을 두 번 열지 않도록 synchronized로 막아 둔다
+	// 화면마다 다른 곡(sounds/bgm_이름.wav)을 끝없이 반복한다. 효과음과 따로 켜고 끈다(Res.makeBgmCheck).
+	// 접속 title, 로비 lobby, 대기실 room, 게임 game, 결과 win/lose. 승패 효과음(win/lose.wav)은 결과 곡 위에 겹쳐 짧게 울린다.
+	// 아래 메서드들은 모두 화면 스레드에서 부르지만, 같은 Clip을 두 번 열지 않도록 synchronized로 막아 둔다
 	private static boolean bgmOn = true;
+	private static String bgmName = null; // 지금 화면의 곡 이름. 꺼 두어도 기억해서 다시 켜면 이 곡을 튼다
 	private static Clip bgm = null; // 재생 중이 아니면 null
 
-	// 대기실 화면을 만들 때마다 부른다. 이미 재생 중이거나 꺼 두었으면 아무것도 하지 않는다
-	public static synchronized void startBgm() {
-		if (bgmOn == false || bgm != null)
+	// 화면이 바뀔 때 부른다. 같은 곡이 이미 나오고 있으면 끊지 않고 그대로 둔다
+	public static synchronized void playBgm(String name) {
+		if (name.equals(bgmName) && bgm != null)
+			return;
+		stopBgm();
+		bgmName = name;
+		if (bgmOn == false)
 			return;
 		try {
-			AudioInputStream ais = AudioSystem.getAudioInputStream(new File("sounds/bgm.wav"));
+			AudioInputStream ais = AudioSystem.getAudioInputStream(new File("sounds/bgm_" + name + ".wav"));
 			bgm = AudioSystem.getClip();
 			bgm.open(ais);
 			bgm.loop(Clip.LOOP_CONTINUOUSLY);
 		} catch (Exception e) {
 			stopBgm(); // 열다 실패한 Clip은 닫는다. 배경음악 없이 게임은 계속한다
-			System.out.println("배경음악 재생 실패");
+			System.out.println("배경음악 재생 실패: " + name);
 		}
 	}
 
@@ -69,11 +75,11 @@ public class Sound {
 		}
 	}
 
-	// 체크박스를 끄면 멈추고, 다시 켜면 처음부터 재생한다
+	// 체크박스를 끄면 멈추고, 다시 켜면 지금 화면의 곡을 처음부터 튼다
 	public static synchronized void setBgmOn(boolean value) {
 		bgmOn = value;
-		if (value)
-			startBgm();
+		if (value && bgmName != null)
+			playBgm(bgmName);
 		else
 			stopBgm();
 	}

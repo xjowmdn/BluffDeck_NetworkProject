@@ -9,6 +9,7 @@ import java.util.Vector;
 
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -58,7 +59,7 @@ public class LobbyView extends JFrame {
 		contentPane.add(lblTitle);
 
 		JLabel lblUser = new JLabel("닉네임: " + userName);
-		lblUser.setBounds(680, 30, 240, 30);
+		lblUser.setBounds(680, 30, 170, 30);
 		contentPane.add(lblUser);
 
 		JLabel lblList = new JLabel("방 목록 (번호 · 이름 · 인원 · 상태)");
@@ -99,6 +100,9 @@ public class LobbyView extends JFrame {
 		JLabel lblHelp = new JLabel("<html>카드를 뒷면으로 내고<br>테이블 카드라고 우기세요.<br>들키면 러시안룰렛! 마지막 1명이 승리</html>");
 		lblHelp.setBounds(680, 370, 244, 54);
 		contentPane.add(lblHelp);
+		JCheckBox chkBgm = Res.makeBgmCheck(); // 배경음악 켜기·끄기 (임동욱 추가)
+		chkBgm.setBounds(861, 32, 73, 26); // 닉네임과 같은 줄 오른쪽 끝
+		contentPane.add(chkBgm);
 		Res.decorate(contentPane); // 글꼴과 색을 도트 그림에 맞춘다 (버튼에 소리가 붙으므로 한 번만 부른다)
 		lblHelp.setFont(Res.FONT_NORMAL);
 		Res.addBoard(contentPane, 26, 62, 628, 368); // 방 목록 뒤의 판

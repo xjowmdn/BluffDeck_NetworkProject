@@ -1269,10 +1269,13 @@ public class GameView extends JFrame {
 	private void showResult(String winner, String reason, String traitor) {
 		cancelRoulette(); // 룰렛 판이 결과 화면 위에 남지 않게 한다
 		gameOver = true;
-		if (winner.equals(userName)) // 효과음 (임동욱 추가)
+		if (winner.equals(userName)) { // 효과음과 결과 배경음악. 짧은 효과음이 곡 위에 겹쳐 울린다 (임동욱 추가)
 			Sound.play("win");
-		else
+			Sound.playBgm("win");
+		} else {
 			Sound.play("lose");
+			Sound.playBgm("lose");
+		}
 		watching = false; // 게임이 끝났으므로 안내 앞의 관전 표시를 뺀다
 		setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE); // X를 눌러도 프로그램을 끝내지 않는다
 		stopTurn();
@@ -1343,6 +1346,7 @@ public class GameView extends JFrame {
 		waiting.setLocation(getLocation());
 		waiting.setVisible(true);
 		Res.fadeIn(waiting); // 화면 전환 페이드 (임동욱 추가)
+		Sound.playBgm("room"); // (임동욱 추가)
 		dispose();
 	}
 

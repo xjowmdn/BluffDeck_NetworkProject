@@ -23,7 +23,7 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
+import javax.swing.JTextPane;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.border.Border;
@@ -398,7 +398,7 @@ public class Res {
 			((JList<?>) view).setSelectionBackground(GOLD);
 			((JList<?>) view).setSelectionForeground(INK);
 		}
-		if (view instanceof JTextArea)
-			((JTextArea) view).setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
+		if (view instanceof JTextPane) // 채팅 칸 (임동욱 수정: JTextArea에서 바꿈)
+			((JTextPane) view).setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
 	}
 }
