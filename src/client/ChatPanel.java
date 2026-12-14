@@ -3,15 +3,18 @@ package client;
 import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
+import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
+import javax.swing.KeyStroke;
 
 import common.Protocol;
 
@@ -67,11 +70,45 @@ public class ChatPanel extends JPanel {
 		add(btnSend);
 
 		btnTalk = new JButton("말하기");
-		btnTalk.setToolTipText("누르고 있는 동안 말하기");
+		btnTalk.setToolTipText("누르고 있는 동안 말하기 (F1 키도 됩니다)");
 		btnTalk.setMargin(new Insets(0, 0, 0, 0));
 		btnTalk.setBounds(width - 66, height - 32, 58, 24);
 		btnTalk.addMouseListener(new TalkAction());
 		add(btnTalk);
+
+		// F1 키를 누르고 있는 동안에도 말한다 (임동욱 추가).
+		// T 같은 글자 키는 채팅 칸에 글을 쓸 때 같이 눌리므로, 글자가 입력되지 않고 기능키를 쓴다.
+		// KeyListener는 커서가 있는 부품에만 오므로, 창 안 어디에 커서가 있어도 받도록 WHEN_IN_FOCUSED_WINDOW에 등록한다
+		getInputMap(WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_F1, 0, false), "talkStart");
+		getInputMap(WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_F1, 0, true), "talkStop");
+		getActionMap().put("talkStart", new TalkKey(true));
+		getActionMap().put("talkStop", new TalkKey(false));
+	}
+
+	// 키를 누르고 있으면 Windows가 누름 이벤트를 계속 다시 보낸다.
+	// 그때마다 startTalk를 부르면 마이크를 껐다 켜므로, 처음 누를 때 한 번만 시작하고 뗄 때 끝낸다
+	private boolean keyDown = false; // 화면 스레드만 쓴다
+
+	class TalkKey extends AbstractAction {
+		private static final long serialVersionUID = 1L;
+		private boolean start; // true면 누름, false면 뗌
+
+		TalkKey(boolean start) {
+			this.start = start;
+		}
+
+		@Override
+		public void actionPerformed(ActionEvent e) {
+			if (start) {
+				if (keyDown) // 반복해서 온 누름은 무시한다
+					return;
+				keyDown = true;
+				network.startTalk();
+			} else {
+				keyDown = false;
+				network.stopTalk();
+			}
+		}
 	}
 
 	class Myaction implements ActionListener {

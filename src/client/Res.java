@@ -259,6 +259,7 @@ public class Res {
 	// 처음에는 체크된 상태(켜짐)로 시작한다. Sound, VoiceClient의 처음 값도 켜짐이다
 	private static final JToggleButton.ToggleButtonModel SOUND_MODEL = checkedModel();
 	private static final JToggleButton.ToggleButtonModel VOICE_MODEL = checkedModel();
+	private static final JToggleButton.ToggleButtonModel BGM_MODEL = checkedModel();
 
 	private static JToggleButton.ToggleButtonModel checkedModel() {
 		JToggleButton.ToggleButtonModel model = new JToggleButton.ToggleButtonModel();
@@ -284,6 +285,18 @@ public class Res {
 		chk.addActionListener(new ActionListener() {
 			public void actionPerformed(ActionEvent e) {
 				VoiceClient.setListen(chk.isSelected());
+			}
+		});
+		return chk;
+	}
+
+	// 배경음악 켜기·끄기. 한 PC에서 창을 여러 개 켜면 음악이 겹치므로 창마다 끌 수 있다
+	public static JCheckBox makeBgmCheck() {
+		final JCheckBox chk = new JCheckBox("배경음악");
+		chk.setModel(BGM_MODEL);
+		chk.addActionListener(new ActionListener() {
+			public void actionPerformed(ActionEvent e) {
+				Sound.setBgmOn(chk.isSelected());
 			}
 		});
 		return chk;

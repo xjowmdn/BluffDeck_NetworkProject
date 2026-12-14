@@ -389,7 +389,7 @@ public class GameView extends JFrame {
 
 	// 오른쪽: 라운드 기록, 배신자 자리, 채팅 자리
 	private void makeSide() {
-		JLabel lblRecord = new JLabel("라운드 기록");
+		JLabel lblRecord = new JLabel("기록"); // 오른쪽에 체크박스 3개를 두려고 짧게 함 (임동욱 수정)
 		lblRecord.setFont(FONT_BOLD);
 		lblRecord.setBounds(695, 10, 235, 20);
 		contentPane.add(lblRecord);
@@ -404,8 +404,15 @@ public class GameView extends JFrame {
 		chkSound.setBounds(862, 8, 70, 22);
 		contentPane.add(chkSound);
 		JCheckBox chkVoice = Res.makeVoiceCheck(); // 음성 듣기 (임동욱 추가)
-		chkVoice.setBounds(768, 8, 92, 22);
+		chkVoice.setText("음성"); // 칸이 좁아서 짧게 쓴다. 체크 상태는 대기실과 같이 쓴다 (임동욱 추가)
+		chkVoice.setToolTipText("음성 듣기");
+		chkVoice.setBounds(800, 8, 60, 22);
 		contentPane.add(chkVoice);
+		JCheckBox chkBgm = Res.makeBgmCheck(); // 배경음악 (임동욱 추가)
+		chkBgm.setText("음악");
+		chkBgm.setToolTipText("배경음악");
+		chkBgm.setBounds(738, 8, 60, 22);
+		contentPane.add(chkBgm);
 
 		// 배신자 모드(역할, 고발)와 채팅 (임동욱 추가)
 		String[] names = new String[boxes.size()];

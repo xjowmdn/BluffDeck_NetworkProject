@@ -96,6 +96,10 @@ public class WaitingRoomView extends JFrame {
 		JCheckBox chkVoice = Res.makeVoiceCheck(); // 음성 듣기
 		chkVoice.setBounds(716, 26, 100, 26);
 		contentPane.add(chkVoice);
+		JCheckBox chkBgm = Res.makeBgmCheck(); // 배경음악
+		chkBgm.setBounds(600, 26, 112, 26);
+		contentPane.add(chkBgm);
+		Sound.startBgm(); // 대기실부터 배경음악을 튼다. 이미 나오고 있으면 그대로 이어진다
 		Res.decorate(contentPane); // 글꼴과 색을 도트 그림에 맞춘다
 		Res.addBoard(contentPane, 26, 62, 428, 246); // 참가자 목록 뒤의 판
 		// 덱 구성 안내: 작은 카드 그림과 장수 (rules.md 1장)
