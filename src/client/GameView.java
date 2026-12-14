@@ -191,6 +191,7 @@ public class GameView extends JFrame {
 					GameView.this.network.logout();
 			}
 		});
+		chatPanel.addTalkKey(this); // T·F1 키로 말하기. 부품을 다 붙인 뒤에 부른다 (임동욱 추가)
 	}
 
 	// ---------- 화면 만들기 ----------

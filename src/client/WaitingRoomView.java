@@ -131,6 +131,7 @@ public class WaitingRoomView extends JFrame {
 				WaitingRoomView.this.network.logout();
 			}
 		});
+		chatPanel.addTalkKey(this); // T·F1 키로 말하기. 부품을 다 붙인 뒤에 부른다
 	}
 
 	class Myaction implements ActionListener {

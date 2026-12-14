@@ -1,22 +1,26 @@
 package client;
 
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 
-import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.Icon;
 import javax.swing.JTextField;
 import javax.swing.JTextPane;
-import javax.swing.KeyStroke;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
@@ -80,48 +84,68 @@ public class ChatPanel extends JPanel {
 		btnTalk.setBounds(width - 66, height - 32, 58, 24);
 		btnTalk.addMouseListener(new TalkAction());
 		add(btnTalk);
+	}
 
-		// T 키를 누르고 있는 동안에도 말한다 (임동욱 추가). 채팅 칸에 글을 쓰는 중에는 T가 글자로 들어가야 하므로
-		// 그때는 T를 무시하고(TalkKey 참고), 글자가 입력되지 않는 F1 키로 말한다.
-		// KeyListener는 커서가 있는 부품에만 오므로, 창 안 어디에 커서가 있어도 받도록 WHEN_IN_FOCUSED_WINDOW에 등록한다
-		getInputMap(WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_T, 0, false), "talkStart");
-		getInputMap(WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_T, 0, true), "talkStop");
-		getInputMap(WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_F1, 0, false), "talkStartAnywhere");
-		getInputMap(WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_F1, 0, true), "talkStop");
-		getActionMap().put("talkStart", new TalkKey(true, false));
-		getActionMap().put("talkStartAnywhere", new TalkKey(true, true));
-		getActionMap().put("talkStop", new TalkKey(false, true));
+	// ---------- 키로 말하기 (임동욱 추가) ----------
+	// T 키를 누르고 있는 동안 말한다. 채팅 칸에 글을 쓰는 중에는 T가 글자로 들어가야 하므로
+	// 그때는 T를 무시하고, 글자가 입력되지 않는 F1 키로 말한다.
+	// 키 이벤트는 커서(포커스)가 있는 부품에만 오므로 (강의자료 16), 화면의 모든 부품에 같은 리스너를 붙인다.
+	// 화면을 다 만든 뒤에 그 화면(창)을 넘겨서 한 번 부른다
+	private TalkKey talkKey = new TalkKey();
+
+	public void addTalkKey(JFrame frame) {
+		frame.addKeyListener(talkKey); // 창 자체에 커서가 있을 때
+		addKeyListenerAll(frame.getContentPane());
+		// 키를 누른 채 다른 창으로 가면 뗐다는 이벤트가 오지 않으므로, 창이 비활성화될 때 말하기를 끝낸다
+		frame.addWindowListener(new WindowAdapter() {
+			@Override
+			public void windowDeactivated(WindowEvent e) {
+				talkKey.release();
+			}
+		});
+	}
+
+	// 패널 안에 패널이 있으면 그 안의 부품에도 붙인다 (Res.decorate와 같은 방식)
+	private void addKeyListenerAll(Container container) {
+		Component[] list = container.getComponents();
+		for (int i = 0; i < list.length; i++) {
+			list[i].addKeyListener(talkKey);
+			if (list[i] instanceof Container)
+				addKeyListenerAll((Container) list[i]);
+		}
 	}
 
 	// 키를 누르고 있으면 Windows가 누름 이벤트를 계속 다시 보낸다.
 	// 그때마다 startTalk를 부르면 마이크를 껐다 켜므로, 처음 누를 때 한 번만 시작하고 뗄 때 끝낸다
-	private boolean keyDown = false; // 화면 스레드만 쓴다
+	class TalkKey extends KeyAdapter {
+		private boolean keyDown = false; // 화면 스레드만 쓴다
 
-	class TalkKey extends AbstractAction {
-		private static final long serialVersionUID = 1L;
-		private boolean start; // true면 누름, false면 뗌
-		private boolean inChat; // 채팅 칸에 커서가 있어도 받을지 (F1은 받고 T는 안 받는다)
-
-		TalkKey(boolean start, boolean inChat) {
-			this.start = start;
-			this.inChat = inChat;
+		@Override
+		public void keyPressed(KeyEvent e) {
+			int code = e.getKeyCode();
+			if (code != KeyEvent.VK_T && code != KeyEvent.VK_F1)
+				return;
+			if (code == KeyEvent.VK_T && e.getSource() == txtInput) // 채팅을 치는 중이면 T는 글자로만 쓴다
+				return;
+			if (keyDown) // 반복해서 온 누름은 무시한다
+				return;
+			keyDown = true;
+			network.startTalk();
 		}
 
 		@Override
-		public void actionPerformed(ActionEvent e) {
-			if (start) {
-				if (inChat == false && txtInput.isFocusOwner()) // 채팅을 치는 중이면 T는 글자로만 쓴다
-					return;
-				if (keyDown) // 반복해서 온 누름은 무시한다
-					return;
-				keyDown = true;
-				network.startTalk();
-			} else {
-				if (keyDown == false) // 채팅 칸에서 친 T를 뗀 것이면 말하기와 상관없다
-					return;
-				keyDown = false;
-				network.stopTalk();
-			}
+		public void keyReleased(KeyEvent e) {
+			int code = e.getKeyCode();
+			if (code == KeyEvent.VK_T || code == KeyEvent.VK_F1)
+				release();
+		}
+
+		// 말하기를 끝낸다. 채팅 칸에서 친 T를 뗀 것이면 keyDown이 false라서 아무 일도 하지 않는다
+		void release() {
+			if (keyDown == false)
+				return;
+			keyDown = false;
+			network.stopTalk();
 		}
 	}
 

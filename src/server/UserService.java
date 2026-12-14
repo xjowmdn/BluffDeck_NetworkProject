@@ -223,6 +223,7 @@ public class UserService extends Thread {
 			try {
 				socket.close();
 			} catch (IOException e1) {
+				// 이미 닫혀 있으면 더 할 일이 없다
 			}
 		}
 	}
@@ -231,11 +232,17 @@ public class UserService extends Thread {
 	public void logout() {
 		server.getRoomManager().leaveRoom(this); // 방에 있었으면 먼저 나가게 한다 (임동욱 추가)
 		server.removeUser(this); // 로그인 전이라 목록에 없으면 아무 일도 하지 않는다
+		// 하나를 닫다가 예외가 나도 나머지는 닫히도록 소켓을 따로 닫는다 (임동욱 수정)
 		try {
 			dos.close();
 			dis.close();
-			socket.close();
 		} catch (IOException e) {
+			// 상대가 이미 끊은 경우 등. 아래에서 소켓은 닫는다
+		}
+		try {
+			socket.close(); // 소켓을 닫으면 남은 스트림도 같이 닫힌다
+		} catch (IOException e) {
+			// 이미 닫혀 있으면 더 할 일이 없다
 		}
 	}
 }
