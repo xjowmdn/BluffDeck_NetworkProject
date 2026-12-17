@@ -51,10 +51,6 @@ public class GameView extends JFrame {
 	private static final Color COLOR_LEFT = new Color(120, 112, 100); // 연결 끊김
 	private static final Color COLOR_OUT_BOX = Res.PAPER_DARK; // 빠진 사람의 칸 배경
 	private static final Color COLOR_TEXT = Res.CREAM; // 테이블·나무 위 글자
-	private static final Color COLOR_GOLD = new Color(255, 221, 110);
-	private static final Color COLOR_SILVER = new Color(214, 220, 228);
-	private static final Color COLOR_BRONZE = new Color(224, 170, 120);
-	private static final Color COLOR_WILD = new Color(206, 178, 236);
 	private static final Font FONT_TITLE = Res.FONT_TITLE;
 	private static final Font FONT_BOLD = Res.FONT_BOLD;
 	private static final Font FONT_NORMAL = Res.FONT_NORMAL;
@@ -1404,20 +1400,6 @@ public class GameView extends JFrame {
 				return boxes.get(i);
 		}
 		return null;
-	}
-
-	private Color cardColor(String code) {
-		switch (code) {
-		case Protocol.GOLD:
-			return COLOR_GOLD;
-		case Protocol.SILVER:
-			return COLOR_SILVER;
-		case Protocol.BRONZE:
-			return COLOR_BRONZE;
-		case Protocol.WILD:
-			return COLOR_WILD;
-		}
-		return COLOR_BOX;
 	}
 
 	// 카드 코드를 화면에 보일 이름으로 바꾼다 (rules.md 1장)
