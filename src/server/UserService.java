@@ -230,8 +230,9 @@ public class UserService extends Thread {
 
 	// 접속자 목록에서 빼고 스트림과 소켓을 닫는다
 	public void logout() {
-		server.getRoomManager().leaveRoom(this); // 방에 있었으면 먼저 나가게 한다 (임동욱 추가)
 		server.removeUser(this); // 로그인 전이라 목록에 없으면 아무 일도 하지 않는다
+		// 접속자 목록에서 먼저 빼야 방을 나갈 때 보내는 방 목록(ROOM_LIST)이 끊긴 사람에게 가지 않는다 (임동욱 수정)
+		server.getRoomManager().leaveRoom(this); // 방에 있었으면 나가게 한다 (임동욱 추가)
 		// 하나를 닫다가 예외가 나도 나머지는 닫히도록 소켓을 따로 닫는다 (임동욱 수정)
 		try {
 			dos.close();

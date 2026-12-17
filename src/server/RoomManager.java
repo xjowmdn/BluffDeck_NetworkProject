@@ -90,12 +90,13 @@ public class RoomManager {
 		Room room = user.getRoom();
 		if (room == null) // 방에 없으면 할 일이 없다
 			return;
+		boolean wasPlaying = room.isPlaying(); // 이 사람이 나가서 게임이 끝나는지 알아보려고 미리 기억한다
 		room.removeUser(user);
 		user.setRoom(null);
 		if (room.getUserCount() == 0) { // 빈 방은 지운다
 			rooms.remove(room);
 			server.AppendText(room.getRoomNo() + "번 방 삭제");
-		} else {
+		} else if (wasPlaying == false || room.isPlaying()) { // 게임이 방금 끝났으면 Room.endGame()에서 이미 보냈다
 			room.WriteAll(room.getInfoMessage()); // 남은 사람들에게 목록(바뀐 방장 포함) 갱신
 		}
 		sendListToLobby();
